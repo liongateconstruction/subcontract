@@ -1,6 +1,12 @@
-const CACHE='liongate-v183-model23';
+const CACHE='liongate-v184-model24';
 const ASSETS=['./','./index.html','./manifest.json','./icon192.png','./icon512.png','./iconmaskable192.png','./iconmaskable512.png'];
 self.addEventListener('install',function(e){e.waitUntil(caches.open(CACHE).then(function(c){return Promise.all(ASSETS.map(function(a){return c.add(a).catch(function(){});}));}).catch(function(){}));self.skipWaiting();});
 self.addEventListener('activate',function(e){e.waitUntil(caches.keys().then(function(k){return Promise.all(k.filter(function(x){return x!==CACHE;}).map(function(x){return caches.delete(x);}));}).then(function(){return self.clients.claim();}));});
 self.addEventListener('message',function(e){if(e.data==='CLEAR_CACHE'){caches.keys().then(function(k){k.forEach(function(x){caches.delete(x);});});}if(e.data==='SKIP_WAITING'){self.skipWaiting();}});
 self.addEventListener('fetch',function(e){if(e.request.method!=='GET')return;var u=e.request.url;if(u.indexOf('jsonbin.io')!==-1||u.indexOf('workers.dev')!==-1||u.indexOf('api.anthropic.com')!==-1||u.indexOf('open-meteo.com')!==-1||u.indexOf('open.er-api.com')!==-1)return;var isHTML=e.request.mode==='navigate'||u.endsWith('/')||u.endsWith('index.html')||(e.request.headers.get('accept')||'').indexOf('text/html')!==-1;if(isHTML){e.respondWith(fetch(e.request,{cache:'no-store'}).then(function(res){if(res.ok){var cl=res.clone();caches.open(CACHE).then(function(c){c.put(e.request,cl);});}return res;}).catch(function(){return caches.match(e.request).then(function(c){return c||caches.match('./index.html');});}));}else{e.respondWith(caches.match(e.request).then(function(cd){return cd||fetch(e.request).then(function(res){if(res.ok){var cl=res.clone();caches.open(CACHE).then(function(c){c.put(e.request,cl);});}return res;}).catch(function(){return cd;});}));}});
+
+/* Push-уведомления раздела «Акции» */
+self.addEventListener('push',function(e){var d={};try{d=e.data?e.data.json():{};}catch(x){d={title:'LIONGATE',body:e.data?e.data.text():''};}
+e.waitUntil(self.registration.showNotification(d.title||'LIONGATE',{body:d.body||'',icon:'./icon192.png',badge:'./icon192.png',data:{url:d.url||'./?stocks=1'},tag:d.tag||undefined}));});
+self.addEventListener('notificationclick',function(e){e.notification.close();var url=(e.notification.data&&e.notification.data.url)||'./?stocks=1';
+e.waitUntil(self.clients.matchAll({type:'window',includeUncontrolled:true}).then(function(cs){for(var i=0;i<cs.length;i++){var c=cs[i];if('focus' in c){c.postMessage({type:'open-stocks'});return c.focus();}}return self.clients.openWindow(url);}));});

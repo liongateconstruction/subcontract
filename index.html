@@ -2163,7 +2163,7 @@ function renderMore(view, app){
 }
 /* ── АКЦИИ · КАБИНЕТ (Ещё → Акции). Расчёт — на воркере (/api/stock); ключи FMP/Anthropic — только на сервере. ── */
 var STK = { busy:false, data:null, waiting:false, tab:'verdict', prog:null, timer:null, view:'analyze' };
-var STK_TABS = [['verdict','🎯 Вердикт'],['charts','📈 Графики'],['fin','📋 Финансы'],['div','💰 Дивиденды'],['val','💲 Оценка'],['qual','🧩 Качество'],['risk','⚠️ Риски'],['hist','🕘 История']];
+var STK_TABS = [['verdict','🎯 Вердикт'],['charts','📈 Графики'],['fin','📋 Финансы'],['div','💰 Дивиденды'],['val','💲 Оценка'],['ask','💬 Спросить ИИ'],['qual','🧩 Качество'],['risk','⚠️ Риски'],['hist','🕘 История']];
 function stkF(x,d){ return (x==null||!isFinite(x))?'н/д':Number(x).toFixed(d==null?2:d); }
 function stkP(x,d){ return (x==null||!isFinite(x))?'н/д':(x*100).toFixed(d==null?0:d)+'%'; }
 function stkM(x){ if(x==null||!isFinite(x)) return 'н/д'; var a=Math.abs(x),s=x<0?'−':'';
@@ -2243,6 +2243,8 @@ function stkTabVerdict(d){
     +'<div style="font-size:14px;color:var(--fg);margin-top:6px;line-height:1.4">'+esc(v.sub)+'</div>'
     +(STK.waiting?'<div id="stk-wait" style="font-size:12px;color:var(--gold);margin-top:8px">⏳ Предварительно: качественный разбор ещё идёт, вердикт изменится.</div>':'')
     +'</div>','border-color:'+v.color);
+  h+=stkHoldCard(d,v)+stkTrendCard(r.symbol);
+  if(r.ttm) h+='<div style="font-size:11px;color:var(--mut);margin:-4px 4px 10px">Прибыль на акцию — за последние 12 месяцев (4 квартала по '+esc(r.ttm.date)+').</div>';
   var tiles=[['Балл',v.noQual?'ждёт разбора':Math.round(r.total||0)+'/100'],['Цена',stkF(r.price)+' '+cur],['Ожид. доходность',(r.scenarios&&r.scenarios.ok)?stkP(r.er,1)+'/год':'н/д'],['Запас прочности',(r.scenarios&&r.scenarios.ok)?stkP(r.scenarios.mos):'н/д']];
   h+='<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:11px">'+tiles.map(function(t){ return '<div style="background:var(--sur);border:1px solid var(--brd);border-radius:12px;padding:10px;text-align:center"><div style="font-size:11px;color:var(--mut)">'+t[0]+'</div><div style="font-size:18px;font-weight:800;margin-top:3px">'+esc(t[1])+'</div></div>'; }).join('')+'</div>';
   if(v.label==='ПОКУПАТЬ' && r.position!=null) h+=stkCard(stkH('Как покупать')+'<div style="font-size:13px;line-height:1.55">Размер позиции — не больше <b>'+stkP(r.position,1)+'</b> портфеля (потеря в плохом сценарии не должна превысить 1% всего портфеля). Покупайте частями, а не всё сразу.</div>');
@@ -2286,7 +2288,8 @@ function stkTabFin(d){
   t+='</tbody></table></div>';
   return stkCard(stkH('Годовая отчётность ('+esc(((d.report||{}).currency)||'')+')')+t)+'<div style="font-size:11px;color:var(--mut);padding:0 4px">Данные FMP. «н/д» — поле не пришло от поставщика данных.</div>';
 }
-function stkTabVal(d){
+function stkTabVal(d){ return stkTabVal0(d)+stkBacktestCard(d); }
+function stkTabVal0(d){
   var r=d.report||{}, sc=r.scenarios||{}, cur=esc(r.currency||''), h='';
   if(!sc.ok) return stkCard('<div style="font-size:13px;line-height:1.5">Сценарии цены не рассчитаны: у компании нет устойчивой прибыли или не хватает данных. Оценка по цене в таком случае ненадёжна, поэтому вердикт опирается только на качество бизнеса и стоп-сигналы.</div>');
   var nm={pess:'Пессимистичный',base:'Базовый',opt:'Оптимистичный'}, cl={pess:'var(--red)',base:'var(--blue)',opt:'var(--green)'}, keys=['pess','base','opt'];
@@ -2308,6 +2311,10 @@ function stkTabVal(d){
   return h;
 }
 function stkTabQual(d){
+  var _ins=((d.report||{}).insiders)||null, _pre=_ins&&(_ins.summary||_ins.funds)?stkCard(stkH('👥 Инсайдеры и крупные инвесторы '+({buy:'🟢 покупают',sell:'🔴 продают',mixed:'🟡 смешанно',none:'— сделок нет'}[_ins.net]||''))+'<div style="font-size:13px;line-height:1.55">'+esc(_ins.summary||'')+(_ins.funds?'<div style="margin-top:6px;color:var(--mut)">Фонды: '+esc(_ins.funds)+'</div>':'')+'</div><div style="font-size:11px;color:var(--mut);margin-top:6px">Собрано ИИ из открытых источников (раскрытия SEC, 13F).</div>'):'';
+  return _pre+stkTabQual0(d);
+}
+function stkTabQual0(d){
   var r=d.report||{}, bl=r.blocks||{}, h='';
   if(STK.waiting) h+=stkCard('<div style="font-size:12px;color:var(--gold)">⏳ Блоки 2–4 пока без качественного разбора — баллы временно занижены.</div>');
   else if(r.qualError) h+=stkCard('<div style="font-size:12px;color:var(--red)">'+esc(r.qualError)+'</div>');
@@ -2374,7 +2381,7 @@ function stkDraw(){
   if(STK.view&&STK.view!=='analyze'){ tb.style.display='none'; var V={rating:stkRatingHtml,scan:stkScanHtml,watch:stkWatchHtml,port:stkPortHtml,acc:stkAccHtml}[STK.view]; body.innerHTML=al+(V?V():''); return; }
   tb.style.display='flex';
   tb.innerHTML=STK_TABS.map(function(t){ var on=t[0]===STK.tab; return '<button onclick="stkTab(\''+t[0]+'\')" style="flex:none;border:1px solid '+(on?'var(--gold)':'var(--brd)')+';background:'+(on?'var(--gold)':'var(--sur)')+';color:'+(on?'#1a1300':'var(--fg)')+';border-radius:18px;padding:8px 13px;font-size:13px;font-weight:700;cursor:pointer;white-space:nowrap">'+t[1]+'</button>'; }).join('');
-  var d=STK.data, f={verdict:stkTabVerdict,charts:stkTabCharts,fin:stkTabFin,div:stkTabDiv,val:stkTabVal,qual:stkTabQual,risk:stkTabRisk,hist:stkTabHist};
+  var d=STK.data, f={verdict:stkTabVerdict,charts:stkTabCharts,fin:stkTabFin,div:stkTabDiv,ask:stkTabAsk,val:stkTabVal,qual:stkTabQual,risk:stkTabRisk,hist:stkTabHist};
   if(STK.tab==='hist'){ body.innerHTML=stkTabHist(d); return; }
   var pre=al+(STK.busy?stkProgHtml():'')+(STK.msg||'');
   if(!d){ body.innerHTML=pre+stkCard('<div style="font-size:14px;line-height:1.6"><b>Как это работает</b><br>Введите тикер или название компании (например <b>NVDA</b>, <b>Apple</b>, <b>HSBK</b>, <b>Халык</b>, <b>Казахтелеком</b>) — система сама найдёт компанию и источник данных. Нажмите «Проверить». Сначала быстрый расчёт по цифрам, затем качественный разбор с поиском в интернете (1–3 минуты). Для бумаг KASE и других не-американских данные собирает ИИ из открытых источников (дольше, 2–5 минут, точность ниже). В кабинете: вердикт «покупать / ждать / не покупать» с причинами, графики, финансы, оценка, риски.</div>')+(LG.role==='owner'?'<div style="margin-bottom:10px">'+stkBtn('💳 Я оплатил FMP — включить 10 лет данных','stkFmpReset()')+'</div>':'')+'<div style="font-size:11px;color:var(--mut);padding:0 4px">Аналитический инструмент по методике Berkshire 2.3, не инвестиционная рекомендация.</div>'; return; }
@@ -2566,7 +2573,7 @@ function stkOpenSym(s){ var h=stkHistGet().filter(function(x){return x.sym===s;}
   if(h){ STK.data=h.data; STK.waiting=false; var t=document.getElementById('stk-t'); if(t) t.value=s; stkDraw(); return; }
   var t2=document.getElementById('stk-t'); if(t2) t2.value=s; STK.data=null; stkMsg('Полный отчёт по '+esc(s)+' хранится на устройстве, где делался разбор. Нажмите «Проверить», чтобы пересчитать здесь.'); stkDraw(); }
 
-function stkAccHtml(){
+function stkAccHtml0(){
   if(STK.jrErr) return stkErr(STK.jrErr); if(!STK.jr) return stkLoading('Загружаю журнал прогнозов…');
   var recs=(STK.jr.records||[]); if(!recs.length) return stkCard('<div style="font-size:13px;line-height:1.55">Журнал пуст. Каждый полный разбор сохраняется сюда с ценой и датой, а приложение само сверяет прогноз с фактом. Статистика появится через месяц после первых разборов.</div>');
   var now=Date.now(); var rows=recs.map(function(x){ var r=stkRet(x), s=stkSpyRet(x), days=(now-Date.parse(x.at))/864e5; var yrs=Math.max(days/365,1/365);
@@ -2632,7 +2639,7 @@ function stkWatchDel(s){ stkAct('watch',{op:'del',sym:s}).then(function(j){ STK.
 function stkWatchFromReport(){ var r=(STK.data||{}).report||{}; var t=(r.pathA&&r.pathA.priceForMos)||((r.scenarios||{}).ok?r.scenarios.fairNow*0.8:null);
   var k=r.quotePrice&&r.price?r.quotePrice/r.price:null;
   stkWatchAdd(r.symbol,t,r.name,k,r.currency).then(function(){ alert('Добавлено в наблюдение: '+r.symbol+(t?' — цель '+stkF(t)+' '+(r.currency||''):'')); }).catch(function(e){ alert(e.message); }); }
-function stkWatchHtml(){
+function stkWatchHtml0(){
   var h=stkCard(stkH('Добавить в наблюдение')+'<div style="display:flex;gap:6px">'+stkInp('w-sym','Тикер')+stkInp('w-t','Цена входа','', 'text')+stkBtn('＋','stkWatchAddForm()','var(--green)','#06210d')+'</div><div style="font-size:11px;color:var(--mut);margin-top:6px">Удобнее — кнопкой «👁 В наблюдение» на вкладке «Вердикт»: цель подставится из модели. Когда цена опустится до цели, здесь и при открытии «Акций» появится 🔔.</div>');
   if(STK.watchErr) return h+stkErr(STK.watchErr); if(!STK.watch) return h+stkLoading();
   if(!STK.watch.length) return h+stkCard('<div style="font-size:13px;color:var(--mut)">Список пуст.</div>');
@@ -2643,13 +2650,13 @@ function stkWatchHtml(){
 }
 
 /* ---------- портфель ---------- */
-function stkLoadPort(){ stkAct('port',{op:'get'}).then(function(j){ if(j.error) throw new Error(j.text||j.error); STK.port=j.positions||[]; STK.portErr=null; stkDraw(); }).catch(function(e){ STK.portErr=e; stkDraw(); }); }
-function stkPortSave(list){ return stkAct('port',{op:'set',positions:list}).then(function(j){ STK.port=j.positions||[]; stkDraw(); }); }
-function stkPortAdd(){ var s=(document.getElementById('p-sym').value||'').trim().toUpperCase(), q=parseFloat((document.getElementById('p-q').value||'').replace(',','.')), a=parseFloat((document.getElementById('p-a').value||'').replace(',','.'));
+function stkLoadPort_v23(){ stkAct('port',{op:'get'}).then(function(j){ if(j.error) throw new Error(j.text||j.error); STK.port=j.positions||[]; STK.portErr=null; stkDraw(); }).catch(function(e){ STK.portErr=e; stkDraw(); }); }
+function stkPortSave_v23(list){ return stkAct('port',{op:'set',positions:list}).then(function(j){ STK.port=j.positions||[]; stkDraw(); }); }
+function stkPortAdd_v23(){ var s=(document.getElementById('p-sym').value||'').trim().toUpperCase(), q=parseFloat((document.getElementById('p-q').value||'').replace(',','.')), a=parseFloat((document.getElementById('p-a').value||'').replace(',','.'));
   if(!s||!(q>0)){ alert('Тикер и количество обязательны'); return; } var l=(STK.port||[]).filter(function(p){return p.sym!==s;}).map(function(p){return {sym:p.sym,qty:p.qty,avg:p.avg,cur:p.cur};}); l.push({sym:s,qty:q,avg:a||0,cur:'USD'}); stkPortSave(l).catch(function(e){ alert(e.message); }); }
-function stkPortDel(s){ if(!confirm('Удалить '+s+' из портфеля?')) return; stkPortSave((STK.port||[]).filter(function(p){return p.sym!==s;}).map(function(p){return {sym:p.sym,qty:p.qty,avg:p.avg,cur:p.cur};})); }
+function stkPortDel_v23(s){ if(!confirm('Удалить '+s+' из портфеля?')) return; stkPortSave((STK.port||[]).filter(function(p){return p.sym!==s;}).map(function(p){return {sym:p.sym,qty:p.qty,avg:p.avg,cur:p.cur};})); }
 function stkBarsHtml(obj,total){ return Object.keys(obj).sort(function(a,b){return obj[b]-obj[a];}).map(function(k){ var w=obj[k]/total; return '<div style="font-size:12px;margin:5px 0"><div style="display:flex;justify-content:space-between"><span>'+esc(k)+'</span><b style="color:'+(w>0.3?'var(--orange)':'var(--fg)')+'">'+stkP(w)+'</b></div><div style="height:6px;background:var(--sur2);border-radius:3px;overflow:hidden"><div style="height:100%;width:'+(w*100).toFixed(0)+'%;background:'+(w>0.3?'var(--orange)':'var(--blue)')+'"></div></div></div>'; }).join(''); }
-function stkPortHtml(){
+function stkPortHtml_v23(){
   var h=stkCard(stkH('Добавить позицию')+'<div style="display:flex;gap:6px;flex-wrap:wrap">'+stkInp('p-sym','Тикер')+stkInp('p-q','Кол-во')+stkInp('p-a','Ср. цена')+stkBtn('＋','stkPortAdd()','var(--green)','#06210d')+'</div><div style="font-size:11px;color:var(--mut);margin-top:6px">Видит только владелец. Цены — США (FMP), обновление раз в час.</div>');
   if(STK.portErr) return h+stkErr(STK.portErr); if(!STK.port) return h+stkLoading(); if(!STK.port.length) return h+stkCard('<div style="font-size:13px;color:var(--mut)">Портфель пуст.</div>');
   var tot=0, cost=0, sec={}, cur={}, warn=[];
@@ -2699,6 +2706,209 @@ function stkPrint(){ var d=STK.data; if(!d) return; var r=d.report||{}; var w=wi
 function stkCheckAlerts(){ stkAct('watch',{op:'get'}).then(function(j){ STK.watch=j.list||[]; var hit=STK.watch.filter(function(x){return x.hit;}); STK.alert=hit.length?'🔔 Цена дошла до цели: '+hit.map(function(x){return x.sym+' ('+stkF(x.now)+')';}).join(', '):''; stkDraw(); }).catch(function(){}); }
 
 function stkFmpReset(){ stkAct('fmp_reset').then(function(){ alert('Готово: при следующей проверке приложение само определит тариф FMP. Если оплата прошла — будет 10 лет отчётности.'); }).catch(function(e){ alert(e.message); }); }
+/* ── АКЦИИ 2.4: продажа, уведомления, чат с ИИ, бэктест, портфель в тенге, импорт, дивиденды, индекс, калибровка, расходы ── */
+var STK_VKOF=function(dec){ return dec==='отказ'?'no':/кандидат/.test(dec||'')?'buy':dec==='ждать цену'?'wait':dec==='наблюдать'?'watch':'no'; };
+/* сигналы продажи — та же логика, что на сервере */
+function stkSellSig(rec,prev,now,weight){
+  var out=[], RANK={buy:3,wait:2,watch:1,no:0}; if(!rec) return [{lvl:'warn',text:'Нет разбора по модели.'}];
+  var k=rec.k||1, fq=rec.fair?rec.fair*k:null;
+  if(now!=null&&fq){ var o=now/fq-1; if(o>=0.5) out.push({lvl:'sell',text:'Цена на '+(o*100).toFixed(0)+'% выше справедливой ('+stkF(fq)+') — сильная переоценка, разумно продать большую часть.'}); else if(o>=0.3) out.push({lvl:'trim',text:'Цена на '+(o*100).toFixed(0)+'% выше справедливой ('+stkF(fq)+') — можно зафиксировать часть прибыли.'}); }
+  if(rec.vk==='no'&&(rec.stops||0)>0) out.push({lvl:'sell',text:'Стоп-сигнал в последнем разборе — идея сломана.'}); else if(rec.vk==='no') out.push({lvl:'trim',text:'Последний разбор: «Не покупать» — проверьте, есть ли причина держать.'});
+  if(prev&&rec.total!=null&&prev.total!=null&&prev.total-rec.total>=10) out.push({lvl:'trim',text:'Качество ухудшилось: балл '+prev.total+' → '+rec.total+'.'});
+  if(prev&&RANK[prev.vk]-RANK[rec.vk]>=2) out.push({lvl:'warn',text:'Вердикт понизился с прошлого разбора.'});
+  if(weight!=null&&rec.pos>0&&weight>rec.pos*2) out.push({lvl:'trim',text:'Позиция '+stkP(weight)+' — вдвое больше рекомендованной ('+stkP(rec.pos,1)+').'});
+  var bb=rec.buyBelow?rec.buyBelow*k:null; if(now!=null&&bb&&now<=bb&&rec.vk!=='no') out.push({lvl:'add',text:'Цена ниже уровня покупки ('+stkF(bb)+') — можно докупить в пределах лимита.'});
+  return out;
+}
+function stkHoldOf(sig){ if(sig.some(function(s){return s.lvl==='sell';})) return {key:'sell',label:'ПРОДАВАТЬ',icon:'🔴',color:'var(--red)'}; if(sig.some(function(s){return s.lvl==='trim';})) return {key:'trim',label:'СОКРАТИТЬ / ПЕРЕСМОТРЕТЬ',icon:'🟠',color:'var(--orange)'}; if(sig.some(function(s){return s.lvl==='add';})) return {key:'add',label:'ДЕРЖАТЬ, МОЖНО ДОКУПИТЬ',icon:'🟢',color:'var(--green)'}; return {key:'hold',label:'ДЕРЖАТЬ',icon:'🟢',color:'var(--green)'}; }
+function stkJrFor(sym){ return ((STK.jr&&STK.jr.records)||[]).filter(function(x){return x.sym===sym;}); }
+/* карточка «у вас эта бумага есть» в Вердикте */
+function stkHoldCard(d,v){
+  var r=d.report||{}; if(LG.role!=='owner'||v.noQual) return '';
+  if(!STK.port&&!STK.portLoading){ STK.portLoading=true; stkAct('port',{op:'get'}).then(function(j){ STK.port=j.positions||[]; STK.portFx=j.fx; STK.portLoading=false; if(STK.view==='analyze') stkDraw(); }).catch(function(){ STK.portLoading=false; }); }
+  var p=(STK.port||[]).filter(function(x){return x.sym===r.symbol;})[0]; if(!p) return '';
+  var sc=r.scenarios||{}; var rec={vk:STK_VKOF(r.decision),fair:sc.ok?sc.fairNow:null,k:1,total:Math.round(r.total||0),pos:r.position,buyBelow:(r.pathA&&r.pathA.priceForMos)||null,stops:(r.stops||[]).length};
+  var prev=stkJrFor(r.symbol)[1]||null; var sig=stkSellSig(rec,prev,r.price,null), hv=stkHoldOf(sig);
+  return stkCard(stkH('У вас в портфеле: '+p.qty+' шт · '+hv.icon+' '+hv.label)+(sig.length?'<ul style="margin:0;padding-left:18px;font-size:12px;line-height:1.55">'+sig.map(function(x){return '<li>'+esc(x.text)+'</li>';}).join('')+'</ul>':'<div style="font-size:13px">Причин продавать нет: цена не выше справедливой на 30%+, идея не сломана.</div>'),'border-color:'+hv.color);
+}
+/* п.14: динамика оценки по журналу */
+function stkTrendCard(sym){
+  if(!STK.jr&&!STK.jrLoading){ STK.jrLoading=true; stkAct('journal').then(function(j){ STK.jr=j; STK.jrLoading=false; if(STK.view==='analyze') stkDraw(); }).catch(function(){ STK.jrLoading=false; }); }
+  var a=stkJrFor(sym).slice().reverse(); if(a.length<2) return '';
+  var ys=a.map(function(x){ var dt=new Date(x.at); return ('0'+dt.getDate()).slice(-2)+'.'+('0'+(dt.getMonth()+1)).slice(-2); });
+  var t=stkSvgLines([{vals:a.map(function(x){return x.total;}),color:'var(--gold)',name:'Балл модели',fmt:function(v){return Math.round(v);}}],null,[{v:80,color:'var(--green)',label:'80 — покупка'}],ys.map(function(t,i){return [i,t];}));
+  return stkCard(stkH('Динамика оценки ('+a.length+' разбора)')+t+'<div style="font-size:12px;color:var(--mut);margin-top:4px">'+a.map(function(x,i){ var v=STK_VK[x.vk]||STK_VK.no; return ys[i]+': '+v[0]+' '+x.total+' при цене '+stkF(x.price); }).join(' · ')+'</div>');
+}
+/* п.5: вопрос ИИ по разбору */
+function stkAskCtx(d){
+  var r=d.report||{}, sc=r.scenarios||{}, p=d.profile||{}, L=[];
+  L.push(r.name+' ('+r.symbol+'), сектор '+(p.sector||'')+' / '+(p.industry||'')+', валюта '+(r.currency||''));
+  L.push('Вердикт: '+r.decision+'; балл '+Math.round(r.total||0)+'/100; уверенность '+r.confidence+(r.confWhy&&r.confWhy.length?' ('+r.confWhy.join('; ')+')':'')+'; метод '+r.methodLabel);
+  L.push('Цена '+r.price+'; P/E '+(r.pe||'н/д')+'; ROIC/ROE '+(r.roic||'н/д')+'; рост выручки '+(r.revCagr||'н/д')+'; дивиденд '+(r.dividendYield||0));
+  if(sc.ok){ L.push('Справедливая '+sc.fairNow+'; запас '+sc.mos+'; ожид. доходность '+r.er+'; макс. убыток '+sc.maxLoss); ['pess','base','opt'].forEach(function(k){ var x=sc.scenarios[k]; L.push(k+': рост '+x.growth+', мультипликатор '+x.pe+', цена '+x.price+', годовая '+x.annual); }); if(sc.range) L.push('Диапазон p10/p50/p90: '+sc.range.p10+'/'+sc.range.p50+'/'+sc.range.p90+'; P(убыток) '+sc.range.pLoss); }
+  if(r.reverseDcf) L.push('Обратный DCF: рынок закладывает рост '+r.reverseDcf.impliedGrowth);
+  Object.keys(r.blocks||{}).forEach(function(k){ var b=r.blocks[k]; L.push('Блок '+b.title+': '+b.score.toFixed(1)+'/'+b.max); });
+  (r.items||[]).slice(0,40).forEach(function(i){ L.push('• '+i.title+': '+i.pct+'% — '+String(i.evidence||'').slice(0,160)); });
+  (r.stops||[]).forEach(function(s){ L.push('СТОП: '+s.text); }); (r.risks||[]).forEach(function(s){ L.push('Риск: '+s); });
+  if(r.summary) L.push('Резюме: '+r.summary); if(r.insiders) L.push('Инсайдеры: '+(r.insiders.summary||'')+' '+(r.insiders.funds||''));
+  var ser=(d.metrics||{}).series||{}, yrs=(d.metrics||{}).years||[]; ['rev','ni','fcfAfterSbc','roic'].forEach(function(k){ if(ser[k]) L.push(k+' по годам '+yrs.join(',')+': '+ser[k].map(function(v){return v==null?'н/д':(Math.abs(v)>1e6?(v/1e6).toFixed(0)+'М':(+v).toFixed(3));}).join(', ')); });
+  return L.join('\n');
+}
+function stkTabAsk(d){
+  var r=d.report||{}, key=r.symbol, chat=(STK.chat=STK.chat||{})[key]||[];
+  var sug=['Почему такой балл за ров?','Что будет при рецессии?','Главный риск, который может обнулить идею?','При какой цене это станет выгодной покупкой?','Сравни с главным конкурентом'];
+  var msgs=chat.map(function(m){ return '<div style="margin:8px 0;display:flex;'+(m.role==='user'?'justify-content:flex-end':'')+'"><div style="max-width:88%;padding:9px 11px;border-radius:12px;font-size:13px;line-height:1.5;white-space:pre-wrap;background:'+(m.role==='user'?'var(--blue)':'var(--sur)')+';color:'+(m.role==='user'?'#fff':'var(--fg)')+';border:1px solid var(--brd)">'+esc(m.content)+'</div></div>'; }).join('');
+  return stkCard('<div style="font-size:12px;color:var(--mut);line-height:1.5">Задайте вопрос по этому разбору — ИИ видит все цифры, оценки и источники. При необходимости сам поищет в интернете.</div>')
+    +(msgs||'<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px">'+sug.map(function(q){ return '<button onclick="stkAskSend('+esc(JSON.stringify(q)).replace(/"/g,'&quot;')+')" style="background:var(--sur2);color:var(--fg);border:1px solid var(--brd);border-radius:16px;padding:7px 11px;font-size:12px;cursor:pointer">'+esc(q)+'</button>'; }).join('')+'</div>')
+    +(STK.asking?'<div style="font-size:13px;color:var(--blue);margin:8px 0">⏳ ИИ думает…</div>':'')
+    +'<div style="display:flex;gap:6px;margin-top:8px"><textarea id="stk-q" rows="2" placeholder="Ваш вопрос…" style="flex:1;background:var(--sur2);color:var(--fg);border:1px solid var(--brd);border-radius:10px;padding:9px;font-size:14px;resize:none"></textarea>'+stkBtn('➤','stkAskSend()','var(--blue)','#fff')+'</div>';
+}
+function stkAskSend(q){
+  var d=STK.data; if(!d||STK.asking) return; var el=document.getElementById('stk-q'); q=q||(el&&el.value||'').trim(); if(!q) return;
+  var key=(d.report||{}).symbol; STK.chat=STK.chat||{}; var c=STK.chat[key]=STK.chat[key]||[]; var hist=c.slice(-6);
+  c.push({role:'user',content:q}); STK.asking=true; stkDraw();
+  stkAct('ask',{q:q,ctx:stkAskCtx(d),hist:hist}).then(function(j){ c.push({role:'assistant',content:j.ok?j.text:('⚠️ '+(j.text||j.error))}); })
+    .catch(function(e){ c.push({role:'assistant',content:'⚠️ '+e.message}); }).then(function(){ STK.asking=false; stkDraw(); var b=document.getElementById('stk-body'); if(b) b.scrollTop=b.scrollHeight; });
+}
+/* п.12: проверка модели на истории */
+function stkBacktestCard(d){
+  var r=d.report||{}, bt=(STK.bt=STK.bt||{})[r.symbol];
+  if(r.dataSource==='ИИ') return '';
+  if(!bt) return stkCard(stkH('🧪 Проверка модели на истории')+'<div style="font-size:12px;color:var(--mut);line-height:1.5;margin-bottom:8px">Модель «откатывается» в прошлое: что бы она сказала по этой компании год за годом и что случилось с ценой потом. Бесплатный FMP даёт 1–2 точки, платный (10+ лет) — 5–7.</div>'+stkBtn('▶️ Проверить','stkBacktest()'));
+  if(bt.loading) return stkLoading('Считаю историю модели…');
+  if(!bt.ok) return stkCard(stkH('🧪 Проверка на истории')+'<div style="font-size:13px">'+esc(bt.reason||'Нет данных')+'</div>');
+  var rows=bt.rows.map(function(x){ return '<tr style="border-top:1px solid var(--brd)"><td style="padding:5px 0">'+esc(x.date)+'</td><td style="text-align:right">'+stkF(x.price)+'</td><td style="text-align:right">'+(x.er!=null?stkP(x.er,0):'н/д')+(x.cheap?' 🟢':'')+'</td><td style="text-align:right;font-weight:700;color:'+(x.actual>=0?'var(--green)':'var(--red)')+'">'+stkP(x.actual,0)+'</td><td style="text-align:right;color:var(--mut)">'+x.yrs.toFixed(1)+'г</td></tr>'; }).join('');
+  return stkCard(stkH('🧪 Модель на истории ('+bt.yearsAvailable+' лет данных)')+'<table style="width:100%;font-size:12px;border-collapse:collapse"><tr style="color:var(--mut)"><td>Дата</td><td style="text-align:right">Цена</td><td style="text-align:right">Прогноз/год</td><td style="text-align:right">Факт/год</td><td></td></tr>'+rows+'</table>'
+    +'<div style="font-size:12px;line-height:1.55;margin-top:8px">Средняя ошибка прогноза: <b>'+stkP(bt.meanAbsErr,1)+'</b> в год; направление (выше/ниже 10%) угадано в <b>'+stkP(bt.dirHit)+'</b> случаев.'+(bt.cheapAvg!=null?' Когда модель считала бумагу дешёвой 🟢 — факт '+stkP(bt.cheapAvg,1)+'/год, в остальные годы '+(bt.restAvg!=null?stkP(bt.restAvg,1):'н/д')+'.':'')+'</div><div style="font-size:11px;color:var(--mut);margin-top:6px">'+esc(bt.note||'')+'</div>');
+}
+function stkBacktest(){ var r=(STK.data||{}).report||{}; STK.bt=STK.bt||{}; STK.bt[r.symbol]={loading:true}; stkDraw();
+  stkAct('backtest',{sym:r.symbol}).then(function(j){ STK.bt[r.symbol]=j; stkDraw(); }).catch(function(e){ STK.bt[r.symbol]={ok:false,reason:e.message}; stkDraw(); }); }
+
+/* п.3: push-уведомления */
+function stkB64ToU8(s){ s=s.replace(/-/g,'+').replace(/_/g,'/'); while(s.length%4) s+='='; var b=atob(s), u=new Uint8Array(b.length); for(var i=0;i<b.length;i++) u[i]=b.charCodeAt(i); return u; }
+function stkPushState(){ if(!('serviceWorker' in navigator)||!('PushManager' in window)||!('Notification' in window)) return (/iPhone|iPad/.test(navigator.userAgent)&&!window.navigator.standalone)?'ios-browser':'unsupported'; return Notification.permission; }
+function stkPushEnable(){
+  var st=stkPushState();
+  if(st==='ios-browser'){ alert('На iPhone уведомления работают только в установленном приложении: Safari → «Поделиться» → «На экран Домой», затем откройте приложение со значка и нажмите эту кнопку снова.'); return; }
+  if(st==='unsupported'){ alert('Этот браузер не поддерживает push-уведомления. На iPhone нужна iOS 16.4 или новее и приложение на экране Домой.'); return; }
+  STK.pushMsg='⏳ Включаю…'; stkDraw();
+  Notification.requestPermission().then(function(p){ if(p!=='granted') throw new Error('Разрешение не выдано. Включите уведомления для приложения в Настройках iPhone.');
+    return Promise.all([navigator.serviceWorker.ready, stkAct('push_key')]); })
+  .then(function(a){ var reg=a[0], key=a[1].key; return reg.pushManager.getSubscription().then(function(s){ return s||reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:stkB64ToU8(key)}); }); })
+  .then(function(sub){ return stkAct('push_sub',{sub:JSON.parse(JSON.stringify(sub))}); })
+  .then(function(){ return stkAct('push_test'); })
+  .then(function(j){ STK.pushMsg=j.ok?'✅ Уведомления включены — пришло тестовое сообщение.':'⚠️ Подписка сохранена, но тестовое сообщение не дошло. Попробуйте ещё раз позже.'; stkDraw(); })
+  .catch(function(e){ STK.pushMsg='⚠️ '+e.message; stkDraw(); });
+}
+function stkDailyRun(){ stkAct('daily_run').then(function(j){ alert(j.ok?'Проверка запущена — через минуту обновите этот экран.':(j.error||'Ошибка')); }); }
+function stkNotifyCard(){
+  var st=stkPushState(), on=st==='granted';
+  if(!STK.dailyLast&&!STK.dailyLoading){ STK.dailyLoading=true; stkAct('daily_last').then(function(j){ STK.dailyLast=j.last||{}; if(STK.view==='watch') stkDraw(); }).catch(function(){}); }
+  var dl=STK.dailyLast&&STK.dailyLast.at?STK.dailyLast:null;
+  return stkCard(stkH('🔔 Уведомления на телефон '+(on?'— включены':''))+'<div style="font-size:12px;color:var(--mut);line-height:1.5;margin-bottom:8px">Каждый вечер (23:00) сервер проверяет цели, портфель и отчёты компаний: цена дошла до цели, появился сигнал продажи, вышел отчёт — и сразу пересчитывает. Итоги приходят уведомлением.</div>'
+    +'<div style="display:flex;gap:6px;flex-wrap:wrap">'+stkBtn(on?'🔔 Обновить подписку':'🔔 Включить уведомления','stkPushEnable()',on?null:'var(--blue)',on?null:'#fff')+(LG.role==='owner'?stkBtn('🔄 Проверить сейчас','stkDailyRun()'):'')+'</div>'
+    +(STK.pushMsg?'<div style="font-size:12px;margin-top:8px">'+esc(STK.pushMsg)+'</div>':'')
+    +(dl?'<div style="font-size:11px;color:var(--mut);margin-top:8px;line-height:1.5">Последняя проверка: '+new Date(dl.at).toLocaleString('ru-RU')+' · бумаг '+dl.checked+(dl.msgs&&dl.msgs.length?'<br>'+dl.msgs.map(esc).join('<br>'):' · событий нет')+'</div>':''));
+}
+function stkWatchHtml(){ return stkNotifyCard()+stkWatchHtml0(); }
+
+/* п.6–9: портфель в тенге, импорт, дивиденды, сравнение с индексом */
+function stkLoadPort(){ stkAct('port',{op:'get'}).then(function(j){ if(j.error) throw new Error(j.text||j.error); STK.port=j.positions||[]; STK.portFx=j.fx; STK.portErr=null; stkDraw(); }).catch(function(e){ STK.portErr=e; stkDraw(); }); }
+function stkPortList(){ return (STK.port||[]).map(function(p){return {sym:p.sym,qty:p.qty,avg:p.avg,cur:p.cur,d:p.d||null};}); }
+function stkPortSave(list){ return stkAct('port',{op:'set',positions:list}).then(function(j){ STK.port=j.positions||[]; STK.portFx=j.fx; stkDraw(); }); }
+function stkPortAdd(){ var s=(document.getElementById('p-sym').value||'').trim().toUpperCase(), q=parseFloat((document.getElementById('p-q').value||'').replace(',','.')), a=parseFloat((document.getElementById('p-a').value||'').replace(',','.')), dt=(document.getElementById('p-d')||{}).value||null;
+  if(!s||!(q>0)){ alert('Тикер и количество обязательны'); return; } var l=stkPortList().filter(function(p){return p.sym!==s;}); l.push({sym:s,qty:q,avg:a||0,cur:'USD',d:dt}); stkPortSave(l).catch(function(e){ alert(e.message); }); }
+function stkPortDel(s){ if(!confirm('Удалить '+s+' из портфеля?')) return; stkPortSave(stkPortList().filter(function(p){return p.sym!==s;})); }
+function stkNum(x){ x=String(x==null?'':x).replace(/\s| /g,'').replace(/[^\d,.\-]/g,''); if(x.indexOf(',')>=0&&x.indexOf('.')>=0) x=x.replace(/,/g,''); else x=x.replace(',','.'); var v=parseFloat(x); return isFinite(v)?v:null; }
+function stkParseImport(text){
+  var lines=String(text||'').split(/\r?\n/).map(function(l){return l.trim();}).filter(Boolean); if(!lines.length) return [];
+  var del=[';','\t',','].sort(function(a,b){ return lines[0].split(b).length-lines[0].split(a).length; })[0];
+  var rows=lines.map(function(l){ return l.split(del).map(function(c){return c.replace(/^"|"$/g,'').trim();}); });
+  var h=rows[0].map(function(c){return c.toLowerCase();}), iS=-1,iQ=-1,iP=-1,iD=-1;
+  h.forEach(function(c,i){ if(iS<0&&/тикер|ticker|symbol|инструмент|код|бумага|актив|security/.test(c)) iS=i; else if(iQ<0&&/кол|qty|quant|шт|amount|остаток|позиц/.test(c)) iQ=i; else if(iP<0&&/сред|avg|price|цена|cost|стоим.*покуп/.test(c)) iP=i; else if(iD<0&&/дата|date/.test(c)) iD=i; });
+  var start=iS>=0&&iQ>=0?1:0; if(!start){ iS=0; iQ=1; iP=2; iD=3; }
+  var out={};
+  rows.slice(start).forEach(function(r){ var raw=String(r[iS]||'').toUpperCase().replace(/^KASE:|^US:|\.US$|\.KZ$|_KZ$/,''); var m=raw.match(/[A-Z][A-Z0-9.\-]{0,9}/); var q=stkNum(r[iQ]); if(!m||!(q>0)) return;
+    var p=iP>=0?stkNum(r[iP]):null, dt=null; if(iD>=0&&r[iD]){ var mm=String(r[iD]).match(/(\d{4})-(\d{2})-(\d{2})|(\d{2})\.(\d{2})\.(\d{4})/); if(mm) dt=mm[1]?mm[1]+'-'+mm[2]+'-'+mm[3]:mm[6]+'-'+mm[5]+'-'+mm[4]; }
+    var s=m[0], o=out[s]; if(o){ var nq=o.qty+q; o.avg=(o.avg*o.qty+(p||0)*q)/nq; o.qty=nq; } else out[s]={sym:s,qty:q,avg:p||0,cur:'USD',d:dt}; });
+  return Object.keys(out).map(function(k){return out[k];});
+}
+function stkImportFile(inp){ var f=inp.files&&inp.files[0]; if(!f) return; if(/\.xlsx?$/i.test(f.name)){ alert('Сохраните выгрузку брокера в формате CSV (Excel → «Сохранить как» → CSV) или скопируйте таблицу и вставьте в поле.'); return; }
+  var rd=new FileReader(); rd.onload=function(){ var t=document.getElementById('imp-t'); if(t) t.value=String(rd.result||''); stkImportPreview(); }; rd.readAsText(f); }
+function stkImportPreview(){ STK.imp=stkParseImport((document.getElementById('imp-t')||{}).value); var el=document.getElementById('imp-prev'); if(el) el.innerHTML=STK.imp.length?'Найдено позиций: <b>'+STK.imp.length+'</b> — '+STK.imp.map(function(p){return esc(p.sym)+' '+p.qty+(p.avg?' по '+stkF(p.avg):'');}).join(', '):'<span style="color:var(--red)">Не удалось распознать. Нужны колонки: тикер, количество, средняя цена.</span>'; }
+function stkImportSave(mode){ if(!STK.imp||!STK.imp.length){ alert('Нечего импортировать'); return; } var l=mode==='replace'?[]:stkPortList(); STK.imp.forEach(function(p){ l=l.filter(function(x){return x.sym!==p.sym;}); l.push(p); }); STK.showImp=false; stkPortSave(l).catch(function(e){ alert(e.message); }); }
+function stkPortVal(p,inCur){ var fx=(STK.portFx&&STK.portFx.KZT)||500; var v=(p.now!=null?p.now:p.avg)*p.qty; var usd=p.cur==='KZT'?v/fx:v; return inCur==='KZT'?usd*fx:usd; }
+function stkPortHtml(){
+  var pc=STK.pcur||'USD', fx=(STK.portFx&&STK.portFx.KZT)||null;
+  var h=stkCard(stkH('Добавить позицию')+'<div style="display:flex;gap:6px;flex-wrap:wrap">'+stkInp('p-sym','Тикер')+stkInp('p-q','Кол-во')+stkInp('p-a','Ср. цена')+'</div><div style="display:flex;gap:6px;margin-top:6px;align-items:center"><span style="font-size:12px;color:var(--mut)">Дата покупки</span><input id="p-d" type="date" style="flex:1;background:var(--sur2);color:var(--fg);border:1px solid var(--brd);border-radius:10px;padding:8px">'+stkBtn('＋','stkPortAdd()','var(--green)','#06210d')+'</div>'
+    +'<div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap">'+stkBtn('📥 Импорт от брокера','STK.showImp=!STK.showImp;stkDraw()')+stkBtn(pc==='USD'?'💱 Показать в ₸':'💱 Показать в $','STK.pcur=\''+(pc==='USD'?'KZT':'USD')+'\';stkDraw()')+'</div>'
+    +(STK.showImp?'<div style="margin-top:10px;font-size:12px;color:var(--mut);line-height:1.5">Выгрузите отчёт о позициях из Freedom, Halyk Invest и т.п. в CSV или скопируйте таблицу (тикер, количество, средняя цена, дата) и вставьте ниже.</div><input type="file" accept=".csv,.txt,.xlsx,.xls" onchange="stkImportFile(this)" style="margin:8px 0;font-size:12px;color:var(--fg)"><textarea id="imp-t" rows="5" oninput="stkImportPreview()" placeholder="Тикер;Количество;Средняя цена;Дата&#10;AAPL;10;180,50;15.03.2025&#10;HSBK;500;290" style="width:100%;box-sizing:border-box;background:var(--sur2);color:var(--fg);border:1px solid var(--brd);border-radius:10px;padding:8px;font-size:13px"></textarea><div id="imp-prev" style="font-size:12px;margin:6px 0"></div><div style="display:flex;gap:6px">'+stkBtn('Добавить к портфелю','stkImportSave(\'merge\')','var(--green)','#06210d')+stkBtn('Заменить портфель','stkImportSave(\'replace\')')+'</div>':''));
+  if(STK.portErr) return h+stkErr(STK.portErr); if(!STK.port) return h+stkLoading(); if(!STK.port.length) return h+stkCard('<div style="font-size:13px;color:var(--mut)">Портфель пуст.</div>');
+  var tot=0, cost=0, sec={}, cur={}, warn=[], sym=pc==='KZT'?'₸':'$';
+  STK.port.forEach(function(p){ p.val=stkPortVal(p,pc); var c0=p.avg*p.qty; var cu=p.cur==='KZT'?c0/(fx||500):c0; p.costv=pc==='KZT'?cu*(fx||500):cu; tot+=p.val; cost+=p.costv; var sn=stkSec(p.info&&p.info.sector); sec[sn]=(sec[sn]||0)+p.val; cur[p.cur||'USD']=(cur[p.cur||'USD']||0)+p.val; });
+  STK.port.forEach(function(p){ p.w=p.val/tot; if(p.w>0.15) warn.push(p.sym+': '+stkP(p.w)+' портфеля — больше 15% в одной бумаге.'); });
+  Object.keys(sec).forEach(function(k){ if(sec[k]/tot>0.3) warn.push('Сектор «'+k+'»: '+stkP(sec[k]/tot)+' — больше 30%.'); });
+  var sells=STK.port.filter(function(p){return p.hold&&(p.hold.key==='sell'||p.hold.key==='trim');});
+  h+=stkCard('<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;text-align:center"><div><div style="font-size:11px;color:var(--mut)">Стоимость</div><div style="font-size:18px;font-weight:800">'+sym+' '+stkM(tot)+'</div></div><div><div style="font-size:11px;color:var(--mut)">Результат</div><div style="font-size:18px;font-weight:800;color:'+(tot>=cost?'var(--green)':'var(--red)')+'">'+(cost?stkP(tot/cost-1,1):'н/д')+'</div></div></div>'+(fx?'<div style="font-size:11px;color:var(--mut);text-align:center;margin-top:6px">Курс: 1 $ = '+stkF(fx)+' ₸ · результат с учётом курса на сегодня</div>':''));
+  if(sells.length) h+=stkCard(stkH('📤 Сигналы по позициям')+sells.map(function(p){ return '<div style="padding:6px 0;border-top:1px solid var(--brd);font-size:12px"><b>'+p.hold.icon+' '+esc(p.sym)+' — '+esc(p.hold.label)+'</b><div style="color:var(--mut)">'+esc((p.signals[0]||{}).text||'')+'</div></div>'; }).join(''),'border-color:var(--orange)');
+  if(warn.length) h+=stkCard(stkH('⚠️ Перекосы')+'<ul style="margin:0;padding-left:18px;font-size:12px;line-height:1.55">'+warn.map(function(w){return '<li>'+esc(w)+'</li>';}).join('')+'</ul>');
+  h+=stkCard(stkH('Позиции')+STK.port.slice().sort(function(a,b){return b.val-a.val;}).map(function(p){ var hv=p.hold||{icon:'',label:''}; var pl=p.avg&&p.now!=null?p.now/p.avg-1:null;
+    return '<div style="padding:7px 0;border-top:1px solid var(--brd);display:flex;gap:8px;align-items:center;font-size:12px"><div style="flex:1;min-width:0;cursor:pointer" onclick="stkOpenSym(\''+esc(p.sym)+'\')"><b style="font-size:13px">'+esc(p.sym)+'</b> · '+p.qty+' шт · '+stkP(p.w,1)+' <span style="color:var(--mut)">'+esc(p.cur)+'</span> <span style="font-size:11px">'+hv.icon+' '+esc(hv.label||'')+'</span><div style="color:var(--mut)">ср. '+stkF(p.avg)+' → '+(p.now!=null?stkF(p.now):'н/д')+(pl!=null?' (<b style="color:'+(pl>=0?'var(--green)':'var(--red)')+'">'+stkP(pl,1)+'</b>)':'')+(p.stale?' · цена из разбора '+new Date(p.stale).toLocaleDateString('ru-RU'):'')+(p.d?' · куплено '+esc(p.d):'')+'</div></div><button onclick="stkPortDel(\''+esc(p.sym)+'\')" style="flex:none;background:none;border:none;color:var(--mut);font-size:18px;cursor:pointer">✕</button></div>'; }).join(''),'padding:6px 13px');
+  h+=stkDivCalCard()+stkBenchCard();
+  h+=stkCard(stkH('По секторам')+stkBarsHtml(sec,tot)); h+=stkCard(stkH('По валютам')+stkBarsHtml(cur,tot));
+  return h;
+}
+function stkDivCalCard(){
+  var dc=STK.divcal; if(!dc) return stkCard(stkH('💰 Дивидендный календарь')+'<div style="font-size:12px;color:var(--mut);margin-bottom:8px">Когда и сколько придёт дивидендов за 12 месяцев (по графику прошлого года).</div>'+stkBtn('Загрузить','stkLoadDivCal()'));
+  if(dc.loading) return stkLoading('Загружаю дивиденды…'); if(dc.error) return stkErr(dc.error);
+  var fx=(dc.fx&&dc.fx.KZT)||500, byM={};
+  dc.events.forEach(function(e){ var k=e.month||'дата неизвестна'; (byM[k]=byM[k]||[]).push(e); });
+  var MN=['янв','фев','мар','апр','май','июн','июл','авг','сен','окт','ноя','дек'];
+  var rows=Object.keys(byM).map(function(k){ var lab=k.length===7?MN[+k.slice(5,7)-1]+' '+k.slice(0,4):k; return '<div style="padding:6px 0;border-top:1px solid var(--brd);font-size:12px"><b>'+lab+'</b>: '+byM[k].map(function(e){ return esc(e.sym)+' '+(e.cur==='KZT'?stkF(e.amt)+' ₸ (за год)':'$'+stkF(e.amt)); }).join(', ')+'</div>'; }).join('');
+  return stkCard(stkH('💰 Дивиденды за 12 месяцев: ≈ $'+stkF(dc.annualUsd)+' (≈ '+stkM(dc.annualUsd*fx)+' ₸)')+(rows||'<div style="font-size:12px;color:var(--mut)">Дивидендов не найдено.</div>')+'<div style="font-size:11px;color:var(--mut);margin-top:6px">Прогноз по прошлогодним выплатам, до налогов. Для бумаг KASE — оценка по дивидендной доходности из разбора.</div>');
+}
+function stkLoadDivCal(){ STK.divcal={loading:true}; stkDraw(); stkAct('divcal').then(function(j){ STK.divcal=j.error?{error:new Error(j.error)}:j; stkDraw(); }).catch(function(e){ STK.divcal={error:e}; stkDraw(); }); }
+function stkBenchCard(){
+  var b=STK.bench; if(!b) return stkCard(stkH('📊 Сравнение с индексом и депозитом')+'<div style="font-size:12px;color:var(--mut);margin-bottom:8px">Обгоняет ли портфель S&P 500 и депозит в тенге за то же время. Нужна дата покупки у позиций.</div>'+stkBtn('Сравнить','stkLoadBench()'));
+  if(b.loading) return stkLoading(); if(b.error) return stkErr(b.error);
+  var spyAt=function(d){ for(var i=0;i<b.spy.length;i++) if(b.spy[i][0]>=d) return b.spy[i][1]; return null; }, spyNow=b.spy.length?b.spy[b.spy.length-1][1]:null;
+  var fx=(STK.portFx&&STK.portFx.KZT)||500, wSum=0, pR=0, sR=0, dR=0, yrsW=0, n=0;
+  (STK.port||[]).forEach(function(p){ if(!p.d||!p.avg||p.now==null) return; var s0=spyAt(p.d); if(!s0||!spyNow) return; var c=p.avg*p.qty/(p.cur==='KZT'?fx:1); var yrs=Math.max(0.01,(Date.now()-Date.parse(p.d))/(365*864e5));
+    wSum+=c; pR+=c*(p.now/p.avg-1); sR+=c*(spyNow/s0-1); dR+=c*(Math.pow(1+b.depositRate,yrs)-1); yrsW+=c*yrs; n++; });
+  if(!n) return stkCard(stkH('📊 Сравнение с индексом')+'<div style="font-size:12px">Укажите дату покупки хотя бы у одной позиции (удалите и добавьте заново с датой или импортируйте с колонкой «Дата»).</div>');
+  pR/=wSum; sR/=wSum; dR/=wSum; yrsW/=wSum;
+  var bar=function(lab,v,c){ return '<div style="margin:6px 0;font-size:12px"><div style="display:flex;justify-content:space-between"><span>'+lab+'</span><b style="color:'+(v>=0?'var(--green)':'var(--red)')+'">'+stkP(v,1)+'</b></div></div>'; };
+  return stkCard(stkH('📊 За '+yrsW.toFixed(1)+' г. (позиций с датой: '+n+')')+bar('Ваш портфель',pR)+bar('S&P 500 (SPY), те же даты и суммы',sR)+bar('Депозит в тенге под '+stkP(b.depositRate,1)+' годовых',dR)
+    +'<div style="font-size:12px;margin-top:6px;font-weight:700;color:'+(pR>=sR?'var(--green)':'var(--orange)')+'">'+(pR>=sR?'Портфель обгоняет индекс на '+stkP(pR-sR,1):'Индекс впереди на '+stkP(sR-pR,1)+' — простой фонд на S&P 500 дал бы больше')+'</div><div style="font-size:11px;color:var(--mut);margin-top:6px">Без учёта дивидендов и изменения курса тенге за период.</div>');
+}
+function stkLoadBench(){ STK.bench={loading:true}; stkDraw(); stkAct('bench').then(function(j){ STK.bench=j.error?{error:new Error(j.error)}:j; stkDraw(); }).catch(function(e){ STK.bench={error:e}; stkDraw(); }); }
+
+/* п.10 и п.13: калибровка по журналу и расход */
+function stkRank(a){ var s=a.map(function(v,i){return [v,i];}).sort(function(x,y){return x[0]-y[0];}), r=new Array(a.length); s.forEach(function(x,i){ r[x[1]]=i; }); return r; }
+function stkSpear(x,y){ if(x.length<5) return null; var rx=stkRank(x), ry=stkRank(y), n=x.length, d=0; for(var i=0;i<n;i++) d+=(rx[i]-ry[i])*(rx[i]-ry[i]); return 1-6*d/(n*(n*n-1)); }
+function stkCalibCard(){
+  var recs=((STK.jr&&STK.jr.records)||[]).filter(function(x){ return Date.now()-Date.parse(x.at)>90*864e5 && stkRet(x)!=null; });
+  if(recs.length<20) return stkCard(stkH('🧭 Калибровка модели')+'<div style="font-size:12px;line-height:1.55;color:var(--mut)">Покажет, какие блоки модели реально угадывают рост, и подскажет, как поменять веса. Нужно 20+ разборов старше 3 месяцев с известной ценой — сейчас '+recs.length+'. Авто-поиск ускоряет накопление.</div>');
+  var ex=recs.map(function(x){ var s=stkSpyRet(x), r=stkRet(x); return s!=null?r-s:r; });
+  var B={'1':'Качество бизнеса','2':'Конкурентный ров','3':'Руководство','4':'Потенциал роста','5':'Распределение капитала','6':'Цена и запас'};
+  var rows=[['Общий балл',recs.map(function(x){return x.total;})],['Ожидаемая доходность',recs.map(function(x){return x.er==null?0:x.er;})],['Запас прочности',recs.map(function(x){return x.mos==null?0:x.mos;})]];
+  Object.keys(B).forEach(function(k){ var v=recs.map(function(x){return x.bl&&x.bl[k]!=null?x.bl[k]:null;}); if(v.filter(function(z){return z!=null;}).length>=15) rows.push([B[k],v.map(function(z){return z==null?50:z;})]); });
+  var t=rows.map(function(r){ var c=stkSpear(r[1],ex); var verdict=c==null?'н/д':c>0.25?'🟢 работает':c>0.05?'🟡 слабо':c>-0.05?'⚪ не влияет':'🔴 мешает'; return '<div style="display:flex;justify-content:space-between;padding:5px 0;border-top:1px solid var(--brd);font-size:12px"><span>'+r[0]+'</span><span>'+(c==null?'':c.toFixed(2)+' ')+verdict+'</span></div>'; }).join('');
+  return stkCard(stkH('🧭 Калибровка ('+recs.length+' разборов)')+t+'<div style="font-size:11px;color:var(--mut);margin-top:6px;line-height:1.5">Связь (ранговая корреляция) показателя с результатом бумаги относительно S&P 500. Блоки «мешает» стоит ослабить, «работает» — усилить. Веса меняем вручную после обсуждения, а не автоматически: на малой выборке легко подогнать модель под шум.</div>');
+}
+function stkUseCard(){
+  if(!STK.use&&!STK.useLoading){ STK.useLoading=true; stkAct('use').then(function(j){ STK.use=j; if(STK.view==='acc') stkDraw(); }).catch(function(){}); }
+  var u=STK.use; if(!u) return '';
+  var m=u.month||{}, pm=u.prev||{}, c=u.cost||{}; var cost=function(x){ return (x.full||0)*(c.full||0.3)+(x.ask||0)*(c.ask||0.02); };
+  return stkCard(stkH('💳 Расход за месяц')+[['Полных разборов',m.full||0],['Авто-поисков',m.scan||0],['Вопросов ИИ',m.ask||0],['Проверок на истории',m.backtest||0]].map(function(x){ return '<div style="display:flex;justify-content:space-between;padding:4px 0;font-size:12px"><span style="color:var(--mut)">'+x[0]+'</span><b>'+x[1]+'</b></div>'; }).join('')
+    +'<div style="font-size:13px;margin-top:6px">ИИ ≈ <b>$'+cost(m).toFixed(2)+'</b> в этом месяце'+(pm.full||pm.ask?' (прошлый ≈ $'+cost(pm).toFixed(2)+')':'')+'</div><div style="font-size:11px;color:var(--mut);margin-top:4px;line-height:1.5">Оценка по ~$'+(c.full||0.3)+' за полный разбор и ~$'+(c.ask||0.02)+' за вопрос; точную сумму смотрите в консоли Anthropic. FMP: '+(u.fmpYears===10?'платный тариф (10 лет)':'бесплатный тариф (5 лет)')+'.</div>');
+}
+function stkAccHtml(){ return stkUseCard()+(STK.jr?stkCalibCard():'')+stkAccHtml0(); }
+
+/* открыть «Акции» по нажатию на уведомление */
+(function(){ function go(){ try{ if(typeof openStocks==='function'&&LG&&LG.token&&!document.getElementById('stk-cab')){ openStocks(); STK.view='watch'; stkDraw(); } }catch(e){} }
+  if(/[?&]stocks=1/.test(location.search)) setTimeout(go,1800);
+  if('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message',function(e){ if(e.data&&e.data.type==='open-stocks') go(); }); })();
 function weekKeyNow(){ var d=new Date(); return d.getFullYear()+'-W'+String(isoWeekNum(d)).padStart(2,'0'); }
 function openCyclesView(){
   var view=projected(LG.base, LG.queue); var key=weekKeyNow();
