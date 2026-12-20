@@ -2632,7 +2632,7 @@ function stkScanHtml(){
       +(run&&s.status==='screening'?'<div style="height:6px;background:var(--sur2);border-radius:3px;overflow:hidden;margin:8px 0"><div style="width:35%;height:100%;background:var(--blue);animation:stkbar 1.4s ease-in-out infinite"></div></div>':'')
       +(items||'')+(run?'<div style="margin-top:10px">'+stkBtn('⏹ Остановить','stkScanStop()')+'</div>':'')
       +'<details style="margin-top:8px"><summary style="font-size:12px;color:var(--blue);cursor:pointer">Журнал поиска</summary><div style="font-size:11px;color:var(--mut);line-height:1.5;margin-top:4px">'+(s.log||[]).map(esc).join('<br>')
-      +((s.prescreen||s.pre)?'<br><br><b>Быстрый отбор (балл отбора):</b><br>'+(s.prescreen||s.pre).map(function(p){return esc(p.sym)+': '+(p.score>-999?p.score+' (доходн. '+stkP(p.er,1)+')':'ошибка');}).join('<br>'):'')+'</div></details>');
+      +((s.prescreen||s.pre)?'<br><br><b>Быстрый отбор (балл отбора):</b><br>'+(function(){ var P=s.prescreen||s.pre, errs={}; P.forEach(function(p){ if(p.score<=-999&&p.error) errs[p.error]=(errs[p.error]||0)+1; }); var ek=Object.keys(errs); return P.map(function(p){return esc(p.sym)+': '+(p.score>-999?p.score+' (доходн. '+stkP(p.er,1)+')':(ek.length>1&&p.error?'ошибка — '+esc(p.error):'ошибка'));}).join('<br>')+(ek.length===1?'<br><span style="color:var(--red)">Причина у всех: '+esc(ek[0])+'</span>':''); })():'')+'</div></details>');
   }
   return h;
 }
