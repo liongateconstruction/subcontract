@@ -2180,7 +2180,7 @@ function stkVerdict0(d, waiting){
   else if(/кандидат/.test(dec)){ v.label='ПОКУПАТЬ'; v.icon='🟢'; v.color='var(--green)'; v.sub=/Баффета/.test(dec)?'Компания уровня Баффета по разумной цене: можно держать долго и брать позицию крупнее.':'Сильная компания по разумной цене (путь А).'; }
   else if(dec==='ждать цену'){ v.label='ЖДАТЬ ЦЕНУ'; v.icon='🟡'; v.color='var(--gold)'; v.sub='Компания сильная, но сейчас '+(r.reason||'дорого')+'. Покупать — на снижении.'; }
   else if(dec==='наблюдать'){ v.label='НАБЛЮДАТЬ'; v.icon='🟡'; v.color='var(--gold)'; v.sub='Пока не покупать: '+(r.reason||'не хватает баллов или запаса прочности')+'.'; }
-  else { v.label='НЕ ПОДХОДИТ'; v.icon='⚪'; v.color='var(--mut)'; v.sub='Слабая компания по методике'+(r.reason?' ('+r.reason+')':'')+'. Это не сигнал опасности — просто не наш вариант.'; }
+  else { v.label='НЕ ПОДХОДИТ'; v.icon='⚪'; v.color='var(--mut)'; v.sub='Слабая компания по методике'+(r.reason?' ('+String(r.reason).replace(/\s*—\s*слабая компания по методике/i,'')+')':'')+'. Это не сигнал опасности — просто не наш вариант.'; }
   var noQual = !blocked && (waiting || !!r.qualError);
   if(noQual){
     v.label='ВЕРДИКТА ПОКА НЕТ'; v.icon='⏳'; v.color='var(--mut)'; v.noQual=true;
@@ -3673,6 +3673,7 @@ function stkInvestSave(){ var v=parseFloat(String((document.getElementById('inv-
 /* шапка: короткое имя и цена в тенге для бумаг с бизнесом в Казахстане */
 function stkHeadHtml(d){ var h=stkHeadHtml_v30(d), r=(d&&d.report)||{};
   if(r.reportCurrency==='KZT'&&r.fxReport&&r.price) h=h.replace('<div id="ov-hchg"','<div style="font-size:11px;color:var(--mut)">≈ '+Math.round(r.price*r.fxReport).toLocaleString('ru-RU')+' ₸</div><div id="ov-hchg"');
+  if(/^\d{6}\.K[SQ]$/.test(r.symbol||'')) h=h.replace('>'+r.symbol+'<','>'+r.symbol.slice(0,6)+'<'); /* 3.6.1: корейский код без суффикса — не рвётся на две строки */
   if(/^\d{6}/.test(r.symbol||'')){ var ini=String(r.name||'').split(/\s+/).filter(Boolean).map(function(w){return w[0];}).join('').slice(0,2).toUpperCase()||'KR'; h=h.split('>'+String(r.symbol).slice(0,2)+'</div>').join('>'+esc(ini)+'</div>'); }
   else if(r.currency==='KRW'&&r.usdPerUnit&&r.price) h=h.replace('<div id="ov-hchg"','<div style="font-size:11px;color:var(--mut)">≈ $'+(r.price*r.usdPerUnit).toFixed(2)+' · Корея, '+(r.symbol&&/KQ$/.test(r.symbol)?'KOSDAQ':'KOSPI')+'</div><div id="ov-hchg"'); /* 3.2 */
   return h; }
@@ -3749,7 +3750,7 @@ function stkHealthCard(){ if(!(LG.role==='owner'||LG.role==='editor')) return ''
   // 3.1.3: «ещё не было / нет данных / не подключены» — не поломка, а пустое состояние: серый кружок, в счёт проблем не идёт
   var NEU=/ещё не (было|запуск)|нет данных|не подключен|не загружен/i, rows=(H.rows||[]).map(function(r){ return {k:r.k,v:r.v,st:r.ok?'ok':(NEU.test(String(r.v||''))?'neu':'bad')}; }); rows.forEach(function(r){ if(r.st==='ok'&&NEU.test(String(r.v||''))) r.st='neu'; });
   var bad=rows.filter(function(r){return r.st==='bad';}).length, pl=bad%10===1&&bad%100!==11?'проблема':(bad%10>=2&&bad%10<=4&&(bad%100<12||bad%100>14)?'проблемы':'проблем');
-  return stkCard(stkH('🩺 Состояние системы '+(bad?'— <span style="color:var(--red)">'+bad+' '+pl+'</span>':'— всё работает'))+rows.map(function(r){ return stkRow(({ok:'✅ ',neu:'⚪ ',bad:'⚠️ '})[r.st]+esc(r.k),'<span style="color:'+(r.st==='bad'?'var(--red)':r.st==='neu'?'var(--mut)':'var(--fg)')+'">'+esc(r.v)+'</span>'); }).join('')+'<div style="margin-top:8px">'+stkBtn('🔄 Обновить','STK.health=null;stkDraw()')+'</div>',bad?'border-color:var(--red)':'');
+  return stkCard(stkH('🩺 Состояние системы '+(bad?'— <span style="color:var(--red)">'+bad+' '+pl+'</span>':'— всё работает'))+rows.map(function(r){ return stkRow(({ok:'✅ ',neu:'⚪ ',bad:'⚠️ '})[r.st]+esc(r.k),'<span style="color:'+(r.st==='bad'?'var(--red)':r.st==='neu'?'var(--mut)':'var(--fg)')+'">'+esc(r.v)+'</span>'); }).join('')+'<div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap">'+stkBtn('🔄 Обновить','STK.health=null;stkDraw()')+((LG.role==='owner'||LG.role==='editor')?stkBtn('🇰🇷 Проверить Корею','stkKrDiag()'):'')+'</div>'+stkKrDiagHtml(),bad?'border-color:var(--red)':'');
 }
 function stkSetHtml(){ return stkHealthCard()+stkSetHtml_v30(); }
 
@@ -3906,6 +3907,25 @@ function stkPdf(sym){ STK.pdfMsg='⏳ Готовлю PDF…'; stkDraw();
   .catch(function(e){ STK.pdfMsg='⚠️ '+e.message; stkDraw(); }); }
 function stkPdfTg(sym){ STK.pdfMsg='⏳ Отправляю в Telegram…'; stkDraw(); stkAct('pdf',{sym:sym,op:'tg'}).then(function(j){ STK.pdfMsg=(j.ok?'✅ ':'⚠️ ')+(j.text||j.error||''); stkDraw(); }).catch(function(e){ STK.pdfMsg='⚠️ '+e.message; stkDraw(); }); }
 var stkTradeBtns_v36=stkTradeBtns; stkTradeBtns=function(r){ return stkPdfRow(r)+stkTradeBtns_v36(r); };
+
+/* 3.6.1: iPhone — шрифт не увеличивается после поворота экрана, страница не уезжает вбок */
+(function(){ if(document.getElementById('stk-fix361')) return; var st=document.createElement('style'); st.id='stk-fix361';
+  st.textContent='html,body{-webkit-text-size-adjust:100%!important;text-size-adjust:100%!important;overflow-x:hidden;max-width:100%}'
+   +'#stk-cab{overflow:hidden;max-width:100vw;-webkit-text-size-adjust:100%;text-size-adjust:100%;overscroll-behavior:none}'
+   +'#stk-cab *{-webkit-text-size-adjust:100%;text-size-adjust:100%}'
+   +'#stk-body{overflow-x:hidden!important;overflow-y:auto;overscroll-behavior-x:none;overscroll-behavior-y:contain;max-width:100vw;overflow-wrap:break-word}'
+   +'#stk-body img,#stk-body svg,#stk-body canvas,#stk-body video,#stk-body iframe{max-width:100%}'
+   +'#stk-body pre,#stk-body code{white-space:pre-wrap}';
+  document.head.appendChild(st);
+  // после поворота Safari иногда оставляет увеличенный масштаб — возвращаем страницу на место
+  var fix=function(){ setTimeout(function(){ window.scrollTo(0,window.scrollY); var b=document.getElementById('stk-body'); if(b) b.scrollLeft=0; document.documentElement.scrollLeft=0; document.body.scrollLeft=0; },250); };
+  window.addEventListener('orientationchange',fix); window.addEventListener('resize',fix);
+})();
+
+/* 3.6.2: самопроверка подключения к Корее (на сервере) */
+function stkKrDiag(){ STK.krd={busy:true}; stkDraw(); stkAct('kr_diag',{}).then(function(j){ STK.krd=j; stkDraw(); }).catch(function(e){ STK.krd={err:e.message}; stkDraw(); }); }
+function stkKrDiagHtml(){ var d=STK.krd; if(!d) return ''; if(d.busy) return '<div style="margin-top:8px;font-size:12.5px;color:var(--mut)">⏳ Проверяю DART, цены и справочник на сервере…</div>'; if(d.err) return '<div style="margin-top:8px;font-size:12.5px;color:var(--red)">⚠️ '+esc(d.err)+'</div>';
+  return '<div style="margin-top:10px;border-top:1px solid var(--brd);padding-top:8px"><div style="font-size:13px;font-weight:800;margin-bottom:4px">🇰🇷 Проверка Кореи</div>'+(d.rows||[]).map(function(r){ return '<div style="display:flex;gap:8px;padding:4px 0;font-size:12.5px"><span style="flex:none">'+(r.ok?'✅':'⚠️')+'</span><span><b>'+esc(r.k)+':</b> <span style="color:'+(r.ok?'var(--fg)':'var(--red)')+'">'+esc(r.v)+'</span></span></div>'; }).join('')+'<div style="font-size:11px;color:var(--mut);margin-top:4px">Если что-то красное — пришлите скриншот этого блока.</div></div>'; }
 function weekKeyNow(){ var d=new Date(); return d.getFullYear()+'-W'+String(isoWeekNum(d)).padStart(2,'0'); }
 function openCyclesView(){
   var view=projected(LG.base, LG.queue); var key=weekKeyNow();
