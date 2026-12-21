@@ -4600,6 +4600,51 @@ function stkEarlyCard(r){ var e=r&&r.early; if(!e) return ''; var col=e.lvl==='g
   return stkCard('<div style="font-size:14px;font-weight:800">🌱 Ранняя стадия'+(e.ipoDate?' · IPO '+esc(e.ipoDate):'')+'</div><div style="font-size:12.5px;line-height:1.5;margin-top:6px;color:var(--mut)">Почему: '+esc(e.why.join(', '))+'. Методика Баффета рассчитана на зрелый бизнес с историей прибыли, поэтому её вердикт здесь почти всегда «не подходит». Для таких компаний — отдельный чек-лист:</div>'+
     e.checks.map(function(c){ return '<div style="display:flex;gap:8px;font-size:12.5px;padding:5px 0;border-top:1px solid var(--brd)"><div>'+(c.ok?'✅':'❌')+'</div><div style="flex:1">'+esc(c.t)+'<br><span style="color:var(--mut)">'+esc(c.v)+'</span></div></div>'; }).join('')+
     '<div style="font-size:13px;margin-top:8px">Итог ранней стадии: <b style="color:'+col+'">'+e.score+'/100</b> — '+esc(e.verdict)+'</div><div style="font-size:11.5px;color:var(--mut);margin-top:6px">Ставка на раннюю компанию — это венчурный риск: большинство таких бумаг не оправдывают ожиданий. Это не финансовая рекомендация.</div>','border-color:'+col); }
+
+/* 4.3: выгрузка истории цен для исследования стратегий (Настройки, только владелец) */
+var EXP={job:null,loading:false,blob:null,name:'',busy:false,err:'',timer:null};
+function expLoad(){ if(EXP.loading) return; EXP.loading=true;
+  stkAct('tr_exp_state').then(function(j){ EXP.loading=false; EXP.job=j&&j.job||null; EXP.loaded=true; EXP.t=Date.now(); if(STK.view==='set') stkDraw(); expPoll(); })
+  .catch(function(e){ EXP.loading=false; EXP.loaded=true; EXP.err=e.message||String(e); if(STK.view==='set') stkDraw(); }); }
+function expPoll(){ if(EXP.timer) clearTimeout(EXP.timer); var j=EXP.job; if(!j||j.status!=='running') return;
+  EXP.timer=setTimeout(function(){ EXP.timer=null; if(STK.view==='set'&&document.getElementById('stk-body')) expLoad(); },20000); }
+function expStart(){ if(EXP.busy) return; if(EXP.job&&EXP.job.status==='done'&&!confirm('Выгрузить историю заново? Старый архив будет удалён.')) return;
+  EXP.busy=true; EXP.blob=null; EXP.err=''; stkDraw();
+  stkAct('tr_exp_start').then(function(j){ EXP.busy=false; if(j.error){ EXP.err=j.text||j.error; } else EXP.job=j.job; stkDraw(); expPoll(); })
+  .catch(function(e){ EXP.busy=false; EXP.err=e.message||String(e); stkDraw(); }); }
+function expPrepare(){ if(EXP.busy) return; EXP.busy=true; EXP.err=''; stkDraw();
+  fetch(api('/api/stock'),{method:'POST',headers:headers(),body:JSON.stringify({action:'tr_exp_get'})}).then(function(r){
+    if(r.status===401) throw new Error('Сессия истекла — войдите заново.');
+    var ct=r.headers.get('Content-Type')||''; if(ct.indexOf('zip')<0) return r.json().then(function(j){ throw new Error(j&&(j.text||j.error)||'Не получилось'); });
+    var cd=r.headers.get('Content-Disposition')||''; var m=cd.match(/filename="([^"]+)"/); EXP.name=m?m[1]:'liongate-history.zip'; return r.blob();
+  }).then(function(b){ EXP.busy=false; EXP.blob=b; stkDraw(); }).catch(function(e){ EXP.busy=false; EXP.err=e.message||String(e); stkDraw(); }); }
+function expFile(){ try{ return new File([EXP.blob],EXP.name,{type:'application/zip'}); }catch(e){ return null; } }
+function expShare(){ var f=expFile(); if(!f) return expDownload();
+  if(navigator.canShare&&navigator.canShare({files:[f]})){ navigator.share({files:[f],title:'История цен LIONGATE'}).catch(function(){}); } else expDownload(); }
+function expDownload(){ if(!EXP.blob) return; var u=URL.createObjectURL(EXP.blob), a=document.createElement('a'); a.href=u; a.download=EXP.name||'liongate-history.zip'; document.body.appendChild(a); a.click(); setTimeout(function(){ URL.revokeObjectURL(u); a.remove(); },4000); }
+function expMb(n){ return (n/1048576).toFixed(n>10485760?0:1).replace('.',',')+' МБ'; }
+function expCardHtml(){ if(LG.role!=='owner') return '';
+  if((!EXP.loaded||(EXP.job&&EXP.job.status!=='done'&&Date.now()-(EXP.t||0)>30000))&&!EXP.loading) expLoad();
+  var j=EXP.job, h=stkH('📦 История цен для исследования');
+  h+='<div style="font-size:12px;color:var(--mut);margin-bottom:9px">Сервер скачает дневные цены около 460 акций с 2015 года — не только сегодняшних лидеров, но и упавших компаний, чтобы проверка стратегий была честной. Приложение держать открытым не нужно. Готовый архив отправьте Claude в чат.</div>';
+  if(EXP.err) h+='<div style="font-size:12px;color:var(--red);margin-bottom:8px">'+esc(EXP.err)+'</div>';
+  if(!j){ h+=EXP.loading&&!EXP.loaded?'<div style="font-size:12px;color:var(--mut)">⏳ Проверяю…</div>':stkBtn(EXP.busy?'⏳ Запускаю…':'▶️ Начать выгрузку','expStart()','var(--blue)','#fff'); return stkCard(h); }
+  var pct=j.total?Math.round(100*(j.total-j.left)/j.total):0;
+  var bar='<div style="height:8px;background:var(--sur2);border-radius:5px;overflow:hidden;margin:6px 0 4px"><div style="height:100%;width:'+pct+'%;background:'+(j.status==='done'?'var(--green)':'var(--blue)')+'"></div></div>';
+  if(j.status==='running'){ h+='<div style="font-size:13px;font-weight:700">⏳ Идёт выгрузка: '+(j.total-j.left)+' из '+j.total+'</div>'+bar+'<div style="font-size:11px;color:var(--mut)">Обычно 15–30 минут. Можно закрыть приложение — сервер продолжит сам.</div>'; }
+  else if(j.status==='paused'){ var t=j.resumeAt?new Date(j.resumeAt):null; h+='<div style="font-size:13px;font-weight:700">⏸ Пауза: '+(j.total-j.left)+' из '+j.total+'</div>'+bar+'<div style="font-size:11px;color:var(--mut)">'+esc(j.why||'лимит FMP')+' — продолжу сам'+(t?' около '+String(t.getHours()).padStart(2,'0')+':'+String(t.getMinutes()).padStart(2,'0'):'')+'. Ничего делать не нужно.</div>'; }
+  else if(j.status==='error'){ h+='<div style="font-size:13px;font-weight:700;color:var(--red)">Ошибка выгрузки</div><div style="margin-top:8px">'+stkBtn('🔁 Начать заново','expStart()')+'</div>'; return stkCard(h); }
+  else { h+='<div style="font-size:13px;font-weight:700;color:var(--green)">✅ Готово: '+j.done+' бумаг'+(j.bad?' · без данных: '+j.bad:'')+'</div>'+bar+'<div style="font-size:11px;color:var(--mut)">'+(j.rows||0).toLocaleString('ru-RU')+' дневных записей · архив ≈ '+expMb(j.size||0)+(j.ep==='full'?' · открытие/макс/мин/закрытие/объём':' · цены закрытия и объём')+'</div>'+(j.note?'<div style="font-size:11px;color:var(--mut);margin-top:3px">'+esc(j.note)+'</div>':'');
+    h+='<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">';
+    if(!EXP.blob) h+=stkBtn(EXP.busy?'⏳ Готовлю файл…':'📦 Подготовить файл','expPrepare()','var(--blue)','#fff');
+    else h+=stkBtn('📤 Отправить','expShare()','var(--blue)','#fff')+stkBtn('⬇️ Скачать','expDownload()');
+    h+=stkBtn('🔁 Заново','expStart()')+'</div>';
+    if(EXP.blob) h+='<div style="font-size:11px;color:var(--mut);margin-top:6px">«Отправить» — выберите приложение Claude (или сохраните в «Файлы» и прикрепите в чате).</div>';
+    return stkCard(h); }
+  if(j.status!=='done'&&(j.done>0)) h+='<div style="margin-top:8px;font-size:11px;color:var(--mut)">Можно подождать до конца — кнопка «Подготовить файл» появится сама.</div>';
+  return stkCard(h);
+}
+var __stkSetHtml43=stkSetHtml; stkSetHtml=function(){ return __stkSetHtml43()+expCardHtml(); };
 function weekKeyNow(){ var d=new Date(); return d.getFullYear()+'-W'+String(isoWeekNum(d)).padStart(2,'0'); }
 function openCyclesView(){
   var view=projected(LG.base, LG.queue); var key=weekKeyNow();
