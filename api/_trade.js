@@ -155,12 +155,14 @@ export function trStats(eq, trades, a, b, days) {
     n: T.length, win: T.length ? w.length / T.length : null, avgW: w.length ? gw / w.length : null, avgL: l.length ? -gl / l.length : null,
     pf: gl > 0 ? gw / gl : null, hold: T.length ? T.reduce(function (s, t) { return s + t.days; }, 0) / T.length : null };
 }
+// 4.4: испорченный ряд цен (скачок в разы и сразу обратно, как у PARA в данных FMP) — такие бумаги не торгуем
+export function trBadSeries(c) { for (var i = 1; i < c.length - 1; i++) { var a = c[i - 1], b = c[i], d = c[i + 1]; if (a == null || b == null || d == null || a <= 0 || b <= 0) continue; if (b > 1e6) return true; var r1 = b / a, r2 = d / b; if ((r1 > 3 && r2 < 0.4) || (r1 < 0.34 && r2 > 2.5)) return true; } return false; }
 // выравнивание рядов: R = { SYM: [[день, закрытие], ...] }
 export function trAlign(R, mkt) {
   mkt = mkt || TR_MARKET; var M = R[mkt]; if (!M || M.length < 260) return null;
   var days = M.map(function (x) { return x[0]; }), idx = {}; days.forEach(function (d, i) { idx[d] = i; });
   var mk = function (arr) { var c = new Array(days.length).fill(null); (arr || []).forEach(function (x) { var i = idx[x[0]]; if (i != null) c[i] = x[1]; }); return c; };
-  var t = []; Object.keys(R).forEach(function (s) { if (s === mkt || s.charAt(0) === '^') return; var c = mk(R[s]); if (c.filter(function (x) { return x != null; }).length >= 260) t.push({ sym: s, P: trPrep(c) }); });
+  var t = []; Object.keys(R).forEach(function (s) { if (s === mkt || s.charAt(0) === '^') return; var c = mk(R[s]); if (trBadSeries(c)) return; if (c.filter(function (x) { return x != null; }).length >= 260) t.push({ sym: s, P: trPrep(c) }); });
   return { days: days, m: trPrep(mk(M)), t: t };
 }
 // подбор: первые 60% истории — «обучение», последние 40% — честная проверка
@@ -181,7 +183,7 @@ export function trSelect(U, o2) { o2 = o2 || {};
     bear = { id: best.id, all: a2, train: tr2, test: bt2, better: !!(bt2 && best.test && bt2.mar >= best.test.mar && bt2.dd <= best.test.dd + 0.02), n: b2.trades.filter(function (t) { return t.bear; }).length }; }
   return { bear: bear, at: Date.now(), from: U.days[s0], to: U.days[N - 1], split: U.days[split], n: U.t.length, base: base,
     spyCurve: spy.filter(function (_, k) { return k % 5 === 0; }).map(function (x) { return Math.round(x / spy[0] * 10000); }),
-    res: out, best: best ? best.id : null, beats: !!(best && base.test && best.test.mar > base.test.mar) };
+    res: out, best: best ? best.id : null, beats: trBoth(best, base) };
 }
 // ---------- сигналы на последний день ----------
 export function trSignalsNow(U, S, o) {
@@ -228,3 +230,29 @@ export function trIpoSetup(c, ipoDays) {
   return { ok: true, price: c[i], stop: stop, risk: (c[i] - stop) / c[i], move: v, why: ['после IPO цена выросла на ' + Math.round((hh / first - 1) * 100) + '%', 'откат на ' + Math.round(dd * 100) + '% от максимума', 'два дня подряд закрытие выше — разворот'],
     chart: { c: c.slice(-120).map(function (x) { return Math.round(x * 100) / 100; }), s50: [], s200: [] } };
 }
+
+// ---------- 4.5: часы бирж. Сигналы считаем только по ЗАКРЫТОМУ дню (FMP и Naver отдают и текущий, незавершённый) ----------
+var US_HOL = '2026-12-25 2027-01-01 2027-01-18 2027-02-15 2027-03-26 2027-05-31 2027-06-18 2027-07-05 2027-09-06 2027-11-25 2027-12-24'.split(' ');
+var US_HALF = '2026-12-24 2027-11-26'.split(' ');
+var KR_HOL = '2026-12-25 2026-12-31 2027-01-01 2027-03-01 2027-05-05 2027-12-31'.split(' '); // лунные праздники Кореи не учтены
+function trIso(day) { return new Date(day * 864e5).toISOString().slice(0, 10); }
+function trEtOff(now) { var y = new Date(now).getUTCFullYear(), m = new Date(Date.UTC(y, 2, 1)), n = new Date(Date.UTC(y, 10, 1));
+  var a = Date.UTC(y, 2, 1 + (7 - m.getUTCDay()) % 7 + 7, 7), b = Date.UTC(y, 10, 1 + (7 - n.getUTCDay()) % 7, 6); return now >= a && now < b ? -4 : -5; }
+export function trUsTradeDay(day) { var w = new Date(day * 864e5).getUTCDay(); return w > 0 && w < 6 && US_HOL.indexOf(trIso(day)) < 0; }
+function trUsClose(day) { return US_HALF.indexOf(trIso(day)) >= 0 ? 780 : 960; }
+// последний календарный день, чьи цены закрытия уже окончательные
+export function trDoneDay(mkt, now) { now = now || Date.now(); var t, day, min;
+  if (mkt === 'KR') { t = now + 9 * 3600e3; day = Math.floor(t / 864e5); min = (t % 864e5) / 6e4; return min >= 950 ? day : day - 1; }
+  t = now + trEtOff(now) * 3600e3; day = Math.floor(t / 864e5); min = (t % 864e5) / 6e4; return min >= trUsClose(day) + 25 ? day : day - 1; }
+// когда можно купить — по времени Алматы (UTC+5)
+export function trBuyWhen(mkt, now) { now = now || Date.now(); var W = ['в воскресенье', 'в понедельник', 'во вторник', 'в среду', 'в четверг', 'в пятницу', 'в субботу'];
+  var hm = function (ms) { return new Date(ms + 5 * 3600e3).toISOString().slice(11, 16); }, today = Math.floor((now + 5 * 3600e3) / 864e5), t, day, op, cl, k;
+  for (k = 0; k < 12; k++) {
+    if (mkt === 'KR') { day = Math.floor((now + 9 * 3600e3) / 864e5) + k; var w = new Date(day * 864e5).getUTCDay(); if (w === 0 || w === 6 || KR_HOL.indexOf(trIso(day)) >= 0) continue; op = day * 864e5; cl = op + 390 * 6e4; }
+    else { day = Math.floor((now + trEtOff(now) * 3600e3) / 864e5) + k; if (!trUsTradeDay(day)) continue; t = day * 864e5 - trEtOff(day * 864e5 + 15 * 3600e3) * 3600e3; op = t + 570 * 6e4; cl = t + trUsClose(day) * 6e4; }
+    if (now >= cl) continue; if (now >= op) return { open: true, text: 'сейчас, биржа открыта до ' + hm(cl) + ' по Алматы' };
+    var ad = Math.floor((op + 5 * 3600e3) / 864e5), dn = ad === today ? 'сегодня' : ad === today + 1 ? 'завтра' : W[new Date(ad * 864e5).getUTCDay()];
+    return { open: false, text: dn + ' с ' + hm(op) + ' до ' + hm(cl) + ' по Алматы' }; }
+  return { open: false, text: 'в ближайший торговый день' }; }
+// 4.5: обогнала ли стратегия индекс в ОБЕИХ частях истории (по доходу с учётом просадки)
+export function trBoth(r, base) { return !!(r && base && r.train && r.test && base.train && base.test && r.train.mar > base.train.mar && r.test.mar > base.test.mar); }

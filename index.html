@@ -4086,12 +4086,14 @@ function trStats(eq, trades, a, b, days) {
     n: T.length, win: T.length ? w.length / T.length : null, avgW: w.length ? gw / w.length : null, avgL: l.length ? -gl / l.length : null,
     pf: gl > 0 ? gw / gl : null, hold: T.length ? T.reduce(function (s, t) { return s + t.days; }, 0) / T.length : null };
 }
+// 4.4: испорченный ряд цен (скачок в разы и сразу обратно, как у PARA в данных FMP) — такие бумаги не торгуем
+function trBadSeries(c) { for (var i = 1; i < c.length - 1; i++) { var a = c[i - 1], b = c[i], d = c[i + 1]; if (a == null || b == null || d == null || a <= 0 || b <= 0) continue; if (b > 1e6) return true; var r1 = b / a, r2 = d / b; if ((r1 > 3 && r2 < 0.4) || (r1 < 0.34 && r2 > 2.5)) return true; } return false; }
 // выравнивание рядов: R = { SYM: [[день, закрытие], ...] }
 function trAlign(R, mkt) {
   mkt = mkt || TR_MARKET; var M = R[mkt]; if (!M || M.length < 260) return null;
   var days = M.map(function (x) { return x[0]; }), idx = {}; days.forEach(function (d, i) { idx[d] = i; });
   var mk = function (arr) { var c = new Array(days.length).fill(null); (arr || []).forEach(function (x) { var i = idx[x[0]]; if (i != null) c[i] = x[1]; }); return c; };
-  var t = []; Object.keys(R).forEach(function (s) { if (s === mkt || s.charAt(0) === '^') return; var c = mk(R[s]); if (c.filter(function (x) { return x != null; }).length >= 260) t.push({ sym: s, P: trPrep(c) }); });
+  var t = []; Object.keys(R).forEach(function (s) { if (s === mkt || s.charAt(0) === '^') return; var c = mk(R[s]); if (trBadSeries(c)) return; if (c.filter(function (x) { return x != null; }).length >= 260) t.push({ sym: s, P: trPrep(c) }); });
   return { days: days, m: trPrep(mk(M)), t: t };
 }
 // подбор: первые 60% истории — «обучение», последние 40% — честная проверка
@@ -4112,7 +4114,7 @@ function trSelect(U, o2) { o2 = o2 || {};
     bear = { id: best.id, all: a2, train: tr2, test: bt2, better: !!(bt2 && best.test && bt2.mar >= best.test.mar && bt2.dd <= best.test.dd + 0.02), n: b2.trades.filter(function (t) { return t.bear; }).length }; }
   return { bear: bear, at: Date.now(), from: U.days[s0], to: U.days[N - 1], split: U.days[split], n: U.t.length, base: base,
     spyCurve: spy.filter(function (_, k) { return k % 5 === 0; }).map(function (x) { return Math.round(x / spy[0] * 10000); }),
-    res: out, best: best ? best.id : null, beats: !!(best && base.test && best.test.mar > base.test.mar) };
+    res: out, best: best ? best.id : null, beats: trBoth(best, base) };
 }
 // ---------- сигналы на последний день ----------
 function trSignalsNow(U, S, o) {
@@ -4160,6 +4162,32 @@ function trIpoSetup(c, ipoDays) {
     chart: { c: c.slice(-120).map(function (x) { return Math.round(x * 100) / 100; }), s50: [], s200: [] } };
 }
 
+// ---------- 4.5: часы бирж. Сигналы считаем только по ЗАКРЫТОМУ дню (FMP и Naver отдают и текущий, незавершённый) ----------
+var US_HOL = '2026-12-25 2027-01-01 2027-01-18 2027-02-15 2027-03-26 2027-05-31 2027-06-18 2027-07-05 2027-09-06 2027-11-25 2027-12-24'.split(' ');
+var US_HALF = '2026-12-24 2027-11-26'.split(' ');
+var KR_HOL = '2026-12-25 2026-12-31 2027-01-01 2027-03-01 2027-05-05 2027-12-31'.split(' '); // лунные праздники Кореи не учтены
+function trIso(day) { return new Date(day * 864e5).toISOString().slice(0, 10); }
+function trEtOff(now) { var y = new Date(now).getUTCFullYear(), m = new Date(Date.UTC(y, 2, 1)), n = new Date(Date.UTC(y, 10, 1));
+  var a = Date.UTC(y, 2, 1 + (7 - m.getUTCDay()) % 7 + 7, 7), b = Date.UTC(y, 10, 1 + (7 - n.getUTCDay()) % 7, 6); return now >= a && now < b ? -4 : -5; }
+function trUsTradeDay(day) { var w = new Date(day * 864e5).getUTCDay(); return w > 0 && w < 6 && US_HOL.indexOf(trIso(day)) < 0; }
+function trUsClose(day) { return US_HALF.indexOf(trIso(day)) >= 0 ? 780 : 960; }
+// последний календарный день, чьи цены закрытия уже окончательные
+function trDoneDay(mkt, now) { now = now || Date.now(); var t, day, min;
+  if (mkt === 'KR') { t = now + 9 * 3600e3; day = Math.floor(t / 864e5); min = (t % 864e5) / 6e4; return min >= 950 ? day : day - 1; }
+  t = now + trEtOff(now) * 3600e3; day = Math.floor(t / 864e5); min = (t % 864e5) / 6e4; return min >= trUsClose(day) + 25 ? day : day - 1; }
+// когда можно купить — по времени Алматы (UTC+5)
+function trBuyWhen(mkt, now) { now = now || Date.now(); var W = ['в воскресенье', 'в понедельник', 'во вторник', 'в среду', 'в четверг', 'в пятницу', 'в субботу'];
+  var hm = function (ms) { return new Date(ms + 5 * 3600e3).toISOString().slice(11, 16); }, today = Math.floor((now + 5 * 3600e3) / 864e5), t, day, op, cl, k;
+  for (k = 0; k < 12; k++) {
+    if (mkt === 'KR') { day = Math.floor((now + 9 * 3600e3) / 864e5) + k; var w = new Date(day * 864e5).getUTCDay(); if (w === 0 || w === 6 || KR_HOL.indexOf(trIso(day)) >= 0) continue; op = day * 864e5; cl = op + 390 * 6e4; }
+    else { day = Math.floor((now + trEtOff(now) * 3600e3) / 864e5) + k; if (!trUsTradeDay(day)) continue; t = day * 864e5 - trEtOff(day * 864e5 + 15 * 3600e3) * 3600e3; op = t + 570 * 6e4; cl = t + trUsClose(day) * 6e4; }
+    if (now >= cl) continue; if (now >= op) return { open: true, text: 'сейчас, биржа открыта до ' + hm(cl) + ' по Алматы' };
+    var ad = Math.floor((op + 5 * 3600e3) / 864e5), dn = ad === today ? 'сегодня' : ad === today + 1 ? 'завтра' : W[new Date(ad * 864e5).getUTCDay()];
+    return { open: false, text: dn + ' с ' + hm(op) + ' до ' + hm(cl) + ' по Алматы' }; }
+  return { open: false, text: 'в ближайший торговый день' }; }
+// 4.5: обогнала ли стратегия индекс в ОБЕИХ частях истории (по доходу с учётом просадки)
+function trBoth(r, base) { return !!(r && base && r.train && r.test && base.train && base.test && r.train.mar > base.train.mar && r.test.mar > base.test.mar); }
+
 /* ===== 3.7: «📊 Торговля» на 1–6 месяцев: сигналы, учебный счёт, мои сделки, стратегия, школа ===== */
 (function(){ var i=-1; for(var k=0;k<STK_MODES.length;k++) if(STK_MODES[k][0]==='scan') i=k; if(!STK_MODES.some(function(m){return m[0]==='trade';})) STK_MODES.splice(i+1,0,['trade','📊 Торговля']); })();
 var TRD={st:null,sub:'sig',err:null,bt:null,chk:null,les:null,ans:{},form:null,busy:false};
@@ -4197,8 +4225,8 @@ function trdHtmlIn(){
   var st=TRD.st, sig=st.sig||{}, subs=[['sig','📡 Сигналы']].concat(st.isKR?[]:[['ipo','🆕 IPO']]).concat([['paper','🎓 Учебный счёт']]).concat(st.owner?[['my','📒 Мои сделки']]:[]).concat([['strat','🧪 Стратегия'],['school','📚 Школа']]);
   var nav='<div style="display:flex;gap:6px;overflow-x:auto;margin-bottom:10px;-webkit-overflow-scrolling:touch">'+subs.map(function(s){ var on=TRD.sub===s[0]; return '<button onclick="trdSub(\''+s[0]+'\')" style="flex:none;border:1px solid '+(on?'var(--gold)':'var(--brd)')+';background:'+(on?'var(--gold)':'var(--sur)')+';color:'+(on?'#1a1300':'var(--fg)')+';border-radius:18px;padding:8px 12px;font-size:12.5px;font-weight:800">'+s[1]+'</button>'; }).join('')+'</div>';
   var doneN=TR_LESSONS.filter(function(l){return trdLesDone(l.id);}).length;
-  var mk=sig.day?(sig.market?'<span style="color:var(--green);font-weight:800">🟢 Рынок в росте</span> — можно открывать сделки'+(st.isKR?' (индекс KOSPI 200)':''):sig.bearOn?'<span style="color:var(--red);font-weight:800">🔴 Рынок падает</span> — работает <b>режим падения</b>: '+(st.isKR?'только акции сильнее рынка':'защитные активы и акции сильнее рынка')+', риск 0,5%, до 3 сделок ('+trdLink('l15','как это')+')':'<span style="color:var(--red);font-weight:800">🔴 Рынок ниже 200-дневной</span> — новых сделок не открываем ('+trdLink('l8','почему')+')'):'<span style="color:var(--mut)">'+(st.isKR?'Корея: данные появятся после вечернего расчёта (~23:00)':'Данные рынка ещё не загружены')+'</span>';
-  if(st.isKR) mk+='<br><span style="font-size:12px;color:var(--mut)">Биржа Кореи: 05:00–11:30 по Алматы — сигналы вечером, покупка утром. Курс: ₩'+Math.round(trdFx())+' за $1. Брокер: IBKR ('+trdLink('l16','подробнее')+').</span>';
+  var mk=sig.day?(sig.market?'<span style="color:var(--green);font-weight:800">🟢 Рынок в росте</span> — можно открывать сделки'+(st.isKR?' (индекс KOSPI 200)':''):sig.bearOn?'<span style="color:var(--red);font-weight:800">🔴 Рынок падает</span> — работает <b>режим падения</b>: '+(st.isKR?'только акции сильнее рынка':'защитные активы и акции сильнее рынка')+', риск 0,5%, до 3 сделок ('+trdLink('l15','как это')+')':'<span style="color:var(--red);font-weight:800">🔴 Рынок ниже 200-дневной</span> — новых сделок не открываем ('+trdLink('l8','почему')+')'):'<span style="color:var(--mut)">'+(st.isKR?'Корея: данные появятся после ночного расчёта (~03:00)':'Данные рынка ещё не загружены')+'</span>';
+  if(st.isKR) mk+='<br><span style="font-size:12px;color:var(--mut)">Биржа Кореи: 05:00–11:30 по Алматы — сигналы готовы к утру, покупка тем же утром. Курс: ₩'+Math.round(trdFx())+' за $1. Брокер: IBKR ('+trdLink('l16','подробнее')+').</span>';
   var hb=sig.health&&sig.health.bad?stkCard('<div style="font-size:13px;line-height:1.5">🩺 <b>Стратегия буксует.</b> '+esc(sig.health.text)+'</div>','border-color:var(--red)'):'';
   var top=hb+stkCard('<div style="font-size:13px;line-height:1.55">'+mk+(!st.isKR&&sig.vix!=null?'<br>Индекс страха VIX: <b>'+trdF(sig.vix,1)+'</b>'+(sig.riskMul<1?' — <span style="color:var(--gold)">рынок нервный, размер новых сделок ×0,5</span> ('+trdLink('l8','почему')+')':' — спокойно'):'')+'<br>Стратегия: <b>'+(st.set.strat?esc(trdStratName(st.set.strat)):'не выбрана')+'</b>'+(sig.day?' · данные на '+trdD(sig.day):'')+(st.qs?'<br>Качество компаний: '+(st.qs.running?'⏳ считается ('+st.qs.n+' из '+st.qs.of+')':st.qs.n+' из '+st.qs.of+' посчитано'):'')+'<br>Школа: '+doneN+' из '+TR_LESSONS.length+' уроков'+(doneN<6?' — '+trdLink(TR_LESSONS.filter(function(l){return !trdLesDone(l.id);})[0].id,'продолжить обучение'):' ✓')+'</div>');
   var f={sig:trdSigHtml,ipo:trdIpoHtml,paper:trdPaperHtml,my:trdMyHtml,strat:trdStratHtml,school:trdSchoolHtml}[TRD.sub]||trdSigHtml;
@@ -4220,20 +4248,25 @@ function trdEqChart(series){ var all=[]; series.forEach(function(s){ s.v.forEach
 function trdInp(id,ph,val,type){ return stkInp(id,ph,val,type).replace('style="flex:1;min-width:0;','style="width:100%;box-sizing:border-box;min-width:0;'); }
 function trdQBadge(q){ if(q==null) return ''; var c=q>=65?'var(--green)':q>=45?'var(--gold)':'var(--red)'; return ' <span style="font-size:11px;border:1px solid '+c+';color:'+c+';border-radius:6px;padding:0 5px">качество '+q+'</span>'; }
 function trdRM(){ return (TRD.st&&TRD.st.sig&&TRD.st.sig.riskMul)||1; }
-function trdQty(price,stop,rm){ var s=TRD.st.set, d=price-stop; if(!(d>0)) return 0; return Math.max(0,Math.floor(s.cap*s.risk*trdRM()*(rm||1)*(TRD.krCur?trdFx():1)/d)); }
+/* 4.5: сколько штук — как в проверке на истории: риск 1%, но не больше 20% капитала в одну акцию и не больше свободных денег */
+function trdFree(){ var r=TRD.real||TRD.st, L=(r.my&&r.my.list)||[]; return Math.max(0,r.set.cap-L.filter(function(t){return t.status==='open';}).reduce(function(a,t){ return a+t.qty*t.price/(/^\d{6}$/.test(t.sym)?trdFx():1); },0)); }
+function trdQty(price,stop,rm,used){ var s=TRD.st.set, d=price-stop, fx=TRD.krCur?trdFx():1, S=trStrat(s.strat); if(!(d>0)||!(price>0)) return 0;
+  var usd=S&&S.kind==='momentum'?s.cap/(S.top||8):Math.min(s.cap*s.risk*trdRM()*(rm||1)*price/d,s.cap*0.2);
+  return Math.max(0,Math.floor(Math.min(usd,trdFree()-(used||0))*fx/price)); }
 function trdSigHtml(){ var st=TRD.st, sig=st.sig||{}, h='';
   var svr=(st.btsrv||{}).status==='running';
-  if(!st.set.strat) return stkCard('<div style="font-size:14px;font-weight:800">'+(svr?'⏳ Сервер подбирает стратегию':'Стратегия ещё не выбрана')+'</div><div style="font-size:13px;line-height:1.5;margin-top:6px">'+(svr?'Сервер проверяет стратегии на истории ~'+st.nU+' акций США и сам сделает лучшую активной (1–3 минуты). Приложение можно закрыть — результат придёт в Telegram.':'Сервер подберёт её сам в ближайший вечерний расчёт (около 23:00). Можно и сейчас — во вкладке «Стратегия».')+'</div><div style="margin-top:10px">'+stkBtn('🧪 Стратегия','trdSub(\'strat\')','var(--green)','#fff')+'</div>')+trdCheckCard();
-  if(!sig.day) h+=stkCard('<div style="font-size:13px;line-height:1.5">Сигналы считаются каждый вечер (~23:00 по Алматы) по закрытию предыдущего дня.'+(st.can?' Можно посчитать сейчас:':'')+'</div>'+(st.can?'<div style="margin-top:8px">'+stkBtn('🔄 Посчитать сигналы','trdRun()')+'</div>':''));
+  if(!st.set.strat) return stkCard('<div style="font-size:14px;font-weight:800">'+(svr?'⏳ Сервер подбирает стратегию':'Стратегия ещё не выбрана')+'</div><div style="font-size:13px;line-height:1.5;margin-top:6px">'+(svr?'Сервер проверяет стратегии на истории ~'+st.nU+' акций США и сам сделает лучшую активной (1–3 минуты). Приложение можно закрыть — результат придёт в Telegram.':'Сервер подберёт её сам в ближайший ночной расчёт (около 03:00). Можно и сейчас — во вкладке «Стратегия».')+'</div><div style="margin-top:10px">'+stkBtn('🧪 Стратегия','trdSub(\'strat\')','var(--green)','#fff')+'</div>')+trdCheckCard();
+  if(!sig.day) h+=stkCard('<div style="font-size:13px;line-height:1.5">Сигналы считаются каждую ночь (~03:00 по Алматы), сразу после закрытия биржи США.'+(st.can?' Можно посчитать сейчас:':'')+'</div>'+(st.can?'<div style="margin-top:8px">'+stkBtn('🔄 Посчитать сигналы','trdRun()')+'</div>':''));
   var L=sig.list||[];
   if(sig.leaders&&!L.length) h+=stkCard('<div style="font-size:13.5px;font-weight:800">🏆 Ротация лидеров</div><div style="font-size:12.5px;line-height:1.55;margin-top:6px">Сейчас лидеры: '+sig.leaders.map(function(s){return '<b>'+esc(trdNm(s)||s)+'</b>';}).join(', ')+'.<br>Покупки и продажи — только в день пересмотра, раз в месяц: следующий через ~'+sig.rebalIn+' торг. дн. В этот день придут сигналы «купить новых лидеров» и «продать выпавших».</div>');
   if(sig.day&&!L.length&&!sig.leaders) h+=stkCard('<div style="font-size:14px;font-weight:800">Сегодня сигналов нет</div><div style="font-size:13px;line-height:1.5;margin-top:6px;color:var(--mut)">'+(sig.market?'Ни одна акция не дала точку входа по правилам стратегии. Это нормально: сигналы бывают несколько раз в месяц. Не входим без сигнала ('+trdLink('l9','страх упустить')+').':'Рынок ниже 200-дневной средней — новые сделки не открываем'+(sig.skipped?' (пропущено сигналов: '+sig.skipped+')':'')+'.')+'</div>');
-  L.forEach(function(x,k){ var q=trdQty(x.price,x.stop,x.rm), val=q*x.price;
+  var used=0, fxS=st.isKR?trdFx():1; if(L.length) h+=stkCard('<div style="font-size:12.5px;line-height:1.5">🕒 Купить можно <b>'+esc(trBuyWhen(st.isKR?'KR':'US').text)+'</b>. Свободно денег по вашим записям: <b>$'+Math.round(trdFree()).toLocaleString('ru-RU')+'</b> из $'+Math.round(st.set.cap).toLocaleString('ru-RU')+'.</div>');
+  L.forEach(function(x,k){ var q=trdQty(x.price,x.stop,x.rm,used), val=q*x.price; used+=val/fxS;
     h+=stkCard('<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><div>'+trdFlag(x.sym)+' '+stkTk(x.sym)+(x.name?' <span style="font-size:12px">'+esc(x.name)+'</span>':'')+(x.sec?' <span style="font-size:11px;color:var(--mut)">'+esc(x.sec)+'</span>':'')+trdQBadge(x.q)+(x.rank?' <span style="font-size:11px;color:var(--mut)">место '+x.rank+'</span>':'')+'</div><div style="font-size:15px;font-weight:800">'+(st.isKR?'₩':'')+trdF(x.price)+(st.isKR?'':' $')+'</div></div>'+(x.bear?'<div style="font-size:12px;color:var(--red);margin-top:4px">🔴 Режим падения: '+(x.def?'защитный актив':'акция сильнее рынка')+' · риск 0,5%</div>':'')+
       trdChart(x.chart,[{v:x.price,col:'var(--blue)',t:'вход'},{v:x.stop,col:'var(--red)',t:'стоп'}])+
       '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;font-size:12.5px;margin-top:6px">'+
-      '<div>Вход: <b>~'+trdF(x.price)+'</b> <span style="color:var(--mut)">(завтра, '+trdLink('l4','почему')+')</span></div><div>Стоп: <b style="color:var(--red)">'+trdF(x.stop)+'</b> (−'+(x.risk*100).toFixed(1)+'%) '+trdLink('l5','?')+'</div>'+
-      '<div>Количество: <b>'+q+' шт.</b> ≈ $'+Math.round(st.isKR?val/trdFx():val)+' '+trdLink('l6','?')+'</div><div>Риск: <b>$'+Math.round(q*(x.price-x.stop)/(st.isKR?trdFx():1))+'</b> = '+(st.set.risk*trdRM()*(x.rm||1)*100).toFixed(1)+'% капитала</div></div>'+
+      '<div>Вход: <b>~'+trdF(x.price)+'</b> '+trdLink('l4','почему')+'</div><div>Стоп: <b style="color:var(--red)">'+trdF(x.stop)+'</b> (−'+(x.risk*100).toFixed(1)+'%) '+trdLink('l5','?')+'</div>'+
+      '<div>Количество: <b>'+q+' шт.</b> ≈ $'+Math.round(st.isKR?val/trdFx():val)+' '+trdLink('l6','?')+'</div><div>Риск: <b>$'+Math.round(q*(x.price-x.stop)/(st.isKR?trdFx():1))+'</b> = '+(q*(x.price-x.stop)/fxS/st.set.cap*100).toFixed(1)+'% капитала</div></div>'+(q<1?'<div style="font-size:12.5px;color:var(--gold);margin-top:6px">Не хватает свободных денег или одна акция дороже лимита — этот сигнал пропускаем.</div>':'')+
       '<div style="font-size:12.5px;line-height:1.5;margin-top:6px;color:var(--mut)">Почему: '+esc((x.why||[]).join('; '))+'.</div>'+
       ((sig.secFull||[]).indexOf(x.sym)>=0?'<div style="font-size:12.5px;color:var(--gold);margin-top:6px">⚠️ У вас уже 2 открытые сделки в секторе «'+esc(x.sec)+'» — по правилу эту пропускаем ('+trdLink('l8','почему')+').</div>':'')+
       '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">'+(st.owner?stkBtn('📝 Я купил','trdBuyForm(\''+x.sym+'\','+x.price+','+(+x.stop.toFixed(2))+',false,'+(x.rm||1)+')','var(--green)','#fff'):'')+stkBtn('🔍 Разбор компании','trdAnalyze(\''+x.sym+'\')')+'</div>');
@@ -4247,7 +4280,7 @@ function trdSigHtml(){ var st=TRD.st, sig=st.sig||{}, h='';
 }
 function trdIpoHtml(){ var st=TRD.st, ip=st.ipo, h='';
   h+=stkCard('<div style="font-size:14px;font-weight:800">🆕 IPO — новые акции</div><div style="font-size:12.5px;line-height:1.55;margin-top:6px">Сигнал «первый откат после IPO»: прошло 20+ торговых дней, цена выросла после размещения, откатилась на 8–35% и развернулась вверх. Риск — <b>0,5%</b> капитала (вдвое меньше обычного), стоп не дальше 12%. Окно разблокировки акций инсайдеров (150–200 дней после IPO) пропускаем. Сначала — только учебный IPO-счёт ('+trdLink('l14','урок 14')+').</div>');
-  if(!ip) return h+stkCard('<div style="font-size:13px;color:var(--mut)">Данные появятся после вечернего расчёта (~23:00).</div>');
+  if(!ip) return h+stkCard('<div style="font-size:13px;color:var(--mut)">Данные появятся после ночного расчёта (~03:00).</div>');
   if(ip.err) h+=stkCard('<div style="font-size:12.5px;color:var(--gold)">'+esc(ip.err)+'</div>');
   var sigs=(ip.recent||[]).filter(function(x){return x.setup&&x.setup.ok;});
   sigs.forEach(function(x){ var s=x.setup, q=Math.max(0,Math.floor(st.set.cap*0.005/(s.price-s.stop)));
@@ -4265,6 +4298,10 @@ function trdRun(){ stkAct('tr_run').then(function(j){ alert(j&&j.busy?'Пере�
 function trdCheckCard(){ var c=TRD.chk, h='<div style="font-size:13.5px;font-weight:800">🔎 Проверить любую акцию</div><div style="font-size:12px;color:var(--mut);margin:4px 0 8px">Растущий ли тренд, есть ли сейчас точка входа и где был бы стоп. Хорошая тренировка глаза.</div><div style="display:flex;gap:6px">'+stkInp('trd-chk',TRD.mkt==='KR'?'Код, напр. 005930':'Тикер, напр. NVDA или ASML',c&&c.sym||'')+stkBtn('Проверить','trdCheck()')+'</div>';
   if(c&&c.busy) h+='<div style="font-size:12.5px;color:var(--mut);margin-top:8px">⏳ Загружаю историю…</div>';
   else if(c&&c.err) h+='<div style="font-size:12.5px;color:var(--red);margin-top:8px">'+esc(c.err)+'</div>';
+  else if(c&&c.r&&c.r.young){ var y=c.r, u=y.setup||{};
+    h+='<div style="margin-top:8px">'+trdChart(y.chart,u.price?[{v:u.price,col:'var(--blue)',t:'вход'},{v:u.stop,col:'var(--red)',t:'стоп'}]:[])+'<div style="font-size:12.5px;line-height:1.6">🆕 <b>Молодая акция</b>: в базе '+y.n+' торговых дней. 200-дневной средней ещё нет, поэтому обычные стратегии не подходят — проверяю по правилам IPO.<br>Цена '+trdF(y.c)+' · первый день '+trdF(y.first)+' · максимум '+trdF(y.hi)+' ('+trdP(y.c/y.hi-1,0)+') · минимум '+trdF(y.lo)+'<br>'+
+      (u.price?(y.market?'🟢 <b>Правила IPO выполнены</b>':'🟡 Правила IPO выполнены, но рынок ниже 200-дневной — не покупаем')+': вход ~'+trdF(u.price)+', стоп '+trdF(u.stop)+'. Риск — половина обычного (0,5%).':'⚪ Точки входа нет: '+esc(u.no||'')+'.')+
+      '<br>🔓 Через 180 дней (~'+esc(y.lock)+') инсайдеры обычно могут продавать — точную дату смотрите в проспекте.<br><span style="color:var(--mut)">Уже купили? Это механические уровни, а не совет: минимум с начала торгов — '+trdF(y.lo)+'; сколько готовы потерять, решите заранее. '+trdLink('l14','Урок про IPO')+'</span></div></div>'; }
   else if(c&&c.r){ var r=c.r, e=(r.strats||[]).filter(function(s){return s.entry;}), act=(r.strats||[]).filter(function(s){return s.id===r.active;})[0];
     h+='<div style="margin-top:8px">'+trdChart(r.chart,act&&act.entry?[{v:act.entry.price,col:'var(--blue)',t:'вход'},{v:act.entry.stop,col:'var(--red)',t:'стоп'}]:[])+
       '<div style="font-size:12.5px;line-height:1.6">'+(((TRD.st.qual||{})[r.sym]!=null)?'Качество по цифрам: <b>'+TRD.st.qual[r.sym]+'/100</b>'+(TRD.st.qual[r.sym]<45?' — слабая, не торгуем':'')+'<br>':'')+(r.trend?'✅':'❌')+' Растущий тренд: цена '+trdF(r.c)+', 50-дневная '+trdF(r.s50)+', 200-дневная '+trdF(r.s200)+(r.s200m!=null?(r.s200>r.s200m?' (растёт)':' (не растёт)'):'')+'<br>'+(r.market?'✅ Рынок в росте':'❌ Рынок ниже 200-дневной — новых сделок нет')+'<br>Рост за полгода: '+trdP(r.r126)+' · средний дневной ход: '+trdF(r.mv)+' $<br>'+
@@ -4363,20 +4400,27 @@ function trdPromote(id){ if(!confirm('Перевести сделку в дол�
 function trdDel(id){ if(confirm('Удалить запись о сделке? (для ошибочных записей)')) trdMyAct('tr_my_del',{id:id}); }
 /* ---------- стратегия: проверка на истории в телефоне ---------- */
 function trdStratHtml(){ var st=TRD.st, bt=st.bt, run=TRD.bt, h='';
-  h+=stkCard('<div style="font-size:14px;font-weight:800">🧪 Подбор стратегии</div><div style="font-size:12.5px;line-height:1.55;margin-top:6px">Приложение берёт историю цен ~'+st.nU+' крупных акций США за доступные годы и «торгует» на ней '+(st.strats||[]).length+' стратегиями по одинаковым правилам: риск 1% на сделку, до 8 сделок и не больше 2 в одном секторе, комиссия 0,15%, новые сделки только при растущем рынке. Проверяются все основные виды: откаты, развороты, пробои, «только лидеры» и ежемесячная ротация лидеров; у части — выход «держать, пока цена выше 50-дневной». Правило «не покупать перед отчётом» и фильтр качества действуют в сигналах, но в проверке на истории не учтены: дат отчётов и тогдашних цифр компаний за прошлые годы нет. Лучшая выбирается по <b>последним 40% истории</b>, которые при выборе не подгонялись ('+trdLink('l11','урок 11')+').</div>'+
+  h+=stkCard('<div style="font-size:14px;font-weight:800">🧪 Подбор стратегии</div><div style="font-size:12.5px;line-height:1.55;margin-top:6px">Приложение берёт историю цен ~'+st.nU+' крупных акций США за доступные годы и «торгует» на ней '+(st.strats||[]).length+' стратегиями по одинаковым правилам: риск 1% на сделку, до 8 сделок и не больше 2 в одном секторе, комиссия 0,15%, новые сделки только при растущем рынке. Проверяются все основные виды: откаты, развороты, пробои, «только лидеры» и ежемесячная ротация лидеров; у части — выход «держать, пока цена выше 50-дневной». Правило «не покупать перед отчётом» и фильтр качества действуют в сигналах, но в проверке на истории не учтены: дат отчётов и тогдашних цифр компаний за прошлые годы нет. Звёздочка — лучшая по <b>последним 40% истории</b> ('+trdLink('l11','урок 11')+'). Это подсказка, а не гарантия: смотрите обе части истории.</div>'+
     trdSrvLine(st.btsrv)+(run&&run.busy?'<div style="font-size:12.5px;color:var(--mut);margin-top:8px">⏳ '+esc(run.msg||'')+'</div>':(st.can&&(st.btsrv||{}).status!=='running'?'<div style="margin-top:10px;display:flex;gap:6px;flex-wrap:wrap">'+stkBtn(bt?'🔄 Проверить заново на сервере':'🧪 Подобрать на сервере','trdBtSrv()','var(--green)','#fff')+stkBtn('📱 Посчитать в телефоне','trdBtRun()')+'</div>':''))+(run&&run.err?'<div style="font-size:12.5px;color:var(--red);margin-top:6px">'+esc(run.err)+'</div>':''));
   if(TRD.autoDone) h+=stkCard('<div style="font-size:13.5px;line-height:1.5">✅ Стратегия выбрана автоматически: <b>'+esc(trdStratName(TRD.autoDone))+'</b> — лучшая на честной проверке. Учебный счёт начал торговать ею; сигналы появятся через 1–2 минуты во вкладке «Сигналы». Сменить можно ниже.</div>','border-color:var(--green)');
   if(!bt) return h;
   var f=function(x){ return x==null?'—':trdP(x,0); }, B=bt.base||{}, best=bt.best;
-  h+=stkCard('<div style="font-size:13px;line-height:1.5">Проверено: '+bt.n+' акций, '+trdD(bt.from)+' – '+trdD(bt.to)+' · честная проверка с '+trdD(bt.split)+'.<br>'+(best?(bt.beats?'⭐ <b>'+esc(trdStratName(best))+'</b> на честной проверке лучше простого S&P 500 по соотношению доходности и просадки.':'⚠️ Ни одна стратегия на честной проверке не оказалась лучше простого S&P 500 по доходности с учётом просадки. Лучшая из них — <b>'+esc(trdStratName(best))+'</b>. Её можно гонять на учебном счёте, но реальные деньги — осторожно.'):'Недостаточно сделок для выбора.')+'</div>');
-  var row=function(n,r,isB,id){ var T=r&&r.test||{}, A=r&&r.all||{}; return '<tr style="border-top:1px solid var(--brd)'+(isB?';background:rgba(240,165,0,.08)':'')+'"><td style="padding:6px 4px">'+(isB?'⭐ ':'')+esc(n)+(id&&st.set.strat===id?' <span style="color:var(--green)">✓</span>':'')+'</td><td style="text-align:right;color:'+trdPc(T.cagr)+'">'+f(T.cagr)+'</td><td style="text-align:right;color:var(--red)">'+(T.dd!=null?'−'+Math.round(T.dd*100)+'%':'—')+'</td><td style="text-align:right">'+(A.win!=null?Math.round(A.win*100)+'%':'—')+'</td><td style="text-align:right">'+(A.n!=null?A.n:'—')+'</td><td style="text-align:right">'+(A.hold!=null?Math.round(A.hold):'—')+'</td></tr>'; };
-  h+=stkCard('<div style="font-size:13.5px;font-weight:800;margin-bottom:6px">Результаты (честная проверка)</div><div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:12px"><tr style="color:var(--mut);font-size:11px"><td>Стратегия</td><td style="text-align:right;padding-left:5px">в год</td><td style="text-align:right;padding-left:5px">просадка</td><td style="text-align:right;padding-left:5px">побед</td><td style="text-align:right;padding-left:5px">сделок</td><td style="text-align:right;padding-left:5px">дней</td></tr>'+
-    row((st.isKR?'KOSPI 200':'S&P 500')+' (просто держать)',{test:B.test,all:{}},false,null)+bt.res.map(function(r){ return row(r.name,r,r.id===best,r.id); }).join('')+'</table></div><div style="font-size:11px;color:var(--mut);margin-top:6px">«в год» и «просадка» — на последних 40% истории; «побед» (доля прибыльных сделок), «сделок», «дней» (средний срок) — за всю историю.</div>');
+  var IDX=st.isKR?'KOSPI 200':'S&P 500', both=bt.res.filter(function(r){return trBoth(r,B);}), act=bt.res.filter(function(r){return r.id===st.set.strat;})[0];
+  h+=stkCard('<div style="font-size:13px;line-height:1.55">Проверено: '+bt.n+' акций, '+trdD(bt.from)+' – '+trdD(bt.to)+'.<br>'+
+    (both.length?'✅ Индекс '+IDX+' в <b>обеих</b> частях истории (по доходу с учётом просадки) обогнали: <b>'+both.map(function(r){return esc(r.name);}).join('</b>, <b>')+'</b>.':'⚠️ <b>Ни одна стратегия не обогнала '+IDX+' в обеих частях истории.</b> Спокойная торговля — для учёбы и дисциплины, а не замена индексу.')+
+    (best&&!both.some(function(r){return r.id===best;})?'<br>⭐ <b>'+esc(trdStratName(best))+'</b> сильна только в последние годы, а раньше отставала от индекса.':'')+
+    (act&&act.all?'<br>Сейчас активна <b>'+esc(act.name)+'</b>: '+trdP(act.all.cagr,0)+' в год за все годы (индекс '+trdP(B.all&&B.all.cagr,0)+').':'')+
+    (st.isKR?'':'<br><span style="color:var(--mut)">Мы проверили: если каждый год переключаться на «лучшую за последнее время», за 2019–2026 выходило 10–11% в год — меньше, чем просто держать индекс (14%). Поэтому не меняйте стратегию часто.</span>')+'</div>');
+  var cl=function(T){ return '<td style="text-align:right;color:'+trdPc(T&&T.cagr)+'">'+f(T&&T.cagr)+'</td><td style="text-align:right;color:var(--red)">'+(T&&T.dd!=null?'−'+Math.round(T.dd*100)+'%':'—')+'</td>'; };
+  var row=function(n,r,isB,id){ return '<tr style="border-top:1px solid var(--brd)'+(isB?';background:rgba(240,165,0,.08)':'')+'"><td style="padding:6px 4px 6px 0">'+(isB?'⭐ ':'')+(id&&trBoth(r,B)?'✅ ':'')+esc(n)+(id&&st.set.strat===id?' <span style="color:var(--green)">— активна</span>':'')+'</td>'+cl(r.all)+cl(r.train)+cl(r.test)+'</tr>'; };
+  var hd='style="text-align:center;padding:2px 0 2px 6px;border-left:1px solid var(--brd)" colspan="2"';
+  h+=stkCard('<div style="font-size:13.5px;font-weight:800;margin-bottom:6px">Результаты: в год и худшее падение</div><div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:11.5px"><tr style="color:var(--mut);font-size:10.5px"><td></td><td '+hd+'>все годы</td><td '+hd+'>до '+trdD(bt.split).slice(3)+'</td><td '+hd+'>после</td></tr>'+
+    row(IDX+' (просто держать)',B,false,null)+bt.res.map(function(r){ return row(r.name,r,r.id===best,r.id); }).join('')+'</table></div><div style="font-size:11px;color:var(--mut);margin-top:6px">✅ — обогнала индекс в обеих частях, ⭐ — лучшая в последней части.</div>');
   if(bt.bear){ var bb=bt.bear, bo=(bt.res.filter(function(r){return r.id===bb.id;})[0]||{}).test||{}, bn=bb.test||{}, mode=(TRD.real||st).set.bear||'auto';
     h+=stkCard('<div style="font-size:13.5px;font-weight:800">🔴 Режим падающего рынка</div><div style="font-size:12.5px;line-height:1.55;margin-top:6px">Когда рынок ниже 200-дневной средней, разрешены '+(st.isKR?'только акции заметно сильнее рынка':'защитные активы (золото, облигации, коммунальные, товары повседневного спроса, обратный фонд SH) и акции заметно сильнее рынка')+' — риск 0,5%, до 3 сделок ('+trdLink('l15','урок 15')+').<br>На честной проверке для «'+esc(trdStratName(bb.id))+'»: без режима — '+trdP(bo.cagr,0)+' в год, просадка −'+Math.round((bo.dd||0)*100)+'%; с режимом — '+trdP(bn.cagr,0)+' в год, просадка −'+Math.round((bn.dd||0)*100)+'%. Сделок в режиме падения за всю историю: '+(bb.n||0)+'.<br><b>'+(bb.better?'✅ Помогает — в режиме «авто» включён.':'⚠️ Не помог — в режиме «авто» выключен.')+'</b></div>'+
       (st.can?'<div style="display:flex;gap:6px;margin-top:8px">'+[['auto','Авто'],['on','Всегда вкл.'],['off','Выкл.']].map(function(m){ var on=mode===m[0]; return '<button onclick="trdBearSet(\''+m[0]+'\')" style="flex:1;border:1px solid '+(on?'var(--blue)':'var(--brd)')+';background:'+(on?'var(--blue)':'var(--sur)')+';color:'+(on?'#fff':'var(--fg)')+';border-radius:10px;padding:7px;font-size:12px;font-weight:700">'+m[1]+'</button>'; }).join('')+'</div>':'')); }
   var b=bt.res.filter(function(r){return r.id===best;})[0];
-  if(b&&b.curve&&bt.spyCurve) h+=stkCard('<div style="font-size:13.5px;font-weight:800">Как росли $10 000</div>'+trdEqChart([{n:b.name,col:'var(--green)',v:b.curve},{n:'S&P 500',col:'var(--mut)',v:bt.spyCurve.slice(0,b.curve.length)}]));
+  if(b&&b.curve&&bt.spyCurve){ var SR=[{n:'⭐ '+b.name,col:'var(--green)',v:b.curve}]; if(act&&act.id!==b.id&&act.curve) SR.push({n:'активна: '+act.name,col:'var(--gold)',v:act.curve}); SR.push({n:IDX,col:'var(--mut)',v:bt.spyCurve.slice(0,b.curve.length)}); h+=stkCard('<div style="font-size:13.5px;font-weight:800">Как росли $10 000</div>'+trdEqChart(SR)); }
   if(st.can) h+=stkCard('<div style="font-size:13.5px;font-weight:800;margin-bottom:6px">Какой торговать</div>'+bt.res.map(function(r,ri){ var S=(st.strats||[]).filter(function(s){return s.id===r.id;})[0]||{}, prevF=ri?((st.strats||[]).filter(function(s){return s.id===bt.res[ri-1].id;})[0]||{}).fam:null; return (S.fam&&S.fam!==prevF?'<div style="font-size:11.5px;color:var(--gold);font-weight:800;margin-top:8px;text-transform:uppercase">'+esc(S.fam)+'</div>':'')+'<div style="border-top:1px solid var(--brd);padding:8px 0"><div style="font-size:13px;font-weight:700">'+(r.id===best?'⭐ ':'')+esc(r.name)+(st.set.strat===r.id?' <span style="color:var(--green)">— активна</span>':'')+'</div><div style="font-size:12px;color:var(--mut);margin:3px 0 6px">'+esc(S.desc||'')+'</div>'+(st.set.strat===r.id?'':stkBtn('Сделать активной','trdSetStrat(\''+r.id+'\')'))+'</div>'; }).join(''));
   h+=stkCard('<div style="font-size:12px;line-height:1.55;color:var(--mut)">⚠️ Прошлое не гарантирует будущего. В проверке — сегодняшние крупные компании (ошибка выживших), только цены закрытия, без налогов. Реальный результат обычно хуже. Сначала 2–3 месяца учебного счёта, потом небольшие реальные суммы. Это не финансовая рекомендация.</div>');
   return h; }
@@ -4448,7 +4492,7 @@ q:[['Что в среднем происходит с лидерами рост�
 '<b>4. Разворот после перепроданности.</b> В растущем тренде акция 3 дня подряд резко падала (на испуге), а затем закрылась заметно выше. Сделки короче: обычно 1–6 недель.</p>'+
 '<p>«Разворот» во всех случаях — это закрытие дня выше предыдущих: доказательство, что падение остановилось.</p>'+
 '<p>Кроме откатов сервер проверяет и другие виды: <b>пробой</b> максимума за 50–100 дней, <b>«только лидеры»</b> (вход разрешён лишь у 30% самых сильных акций за полгода) и <b>ротацию лидеров</b> — раз в месяц держим 8–12 самых сильных акций. Активной становится та, что лучше всех прошла честную проверку на истории.</p>'+
-'<p>Сигнал считается по <b>закрытию дня</b>. Купить можно на следующий торговый день — уведомление приходит около 23:00 по Алматы, когда биржа США ещё открыта (до 02:00).</p>',
+'<p>Сигнал считается по <b>закрытию дня</b>. Купить можно на следующий торговый день — расчёт идёт ночью после закрытия биржи США, уведомление приходит около 08:00 утра. Купить можно вечером, когда биржа откроется (зимой с 19:30, летом с 18:30 по Алматы).</p>',
 q:[['Что такое «откат в тренде»?',['Покупка акции в падающем тренде','Покупка растущей акции после временного снижения','Покупка на новостях'],1,'Тренд растущий, а цена временно опустилась — покупаем, когда она развернулась вверх.'],
 ['Почему покупаем после разворота, а не во время падения?',['Так дешевле','Закрытие выше — доказательство, что падение остановилось'],1,'Покупка «на падении» — ловля ножа: падение может продолжиться.'],
 ['Сигнал появился по закрытию вторника. Когда покупать?',['В тот же вторник до закрытия','В среду, в течение торгового дня'],1,'Закрытие вторника становится известно только после окончания торгов.']]},
@@ -4537,7 +4581,7 @@ q:[['Рынок ниже 200-дневной. Что можно купить в �
 ['Почему не используем фонды с плечом, например SQQQ?',['Они дорогие','Они теряют стоимость со временем даже при угаданном направлении'],1,'Ежедневная перебалансировка «съедает» стоимость на колебаниях.']]},
 {id:'l16',t:'Корея и зарубежные компании',min:4,h:
 '<p><b>Зарубежные компании на биржах США (ADR)</b> — ASML, TSMC, Novo Nordisk, Toyota, Kaspi (KSPI) и другие — торгуются в долларах в часы биржи США, как обычные американские акции. В сигналах у них флажок страны. Правило: <b>не больше 2 сделок в одной стране</b> (три китайские компании — это одна ставка на Китай).</p>'+
-'<p><b>Корея</b> — отдельный рынок (переключатель вверху «Торговли»):<br>• биржа открыта примерно <b>05:00–11:30 по Алматы</b>: сигнал приходит вечером, покупка — утром;<br>• цены и стопы — в вонах, количество считается по вашему капиталу с учётом курса;<br>• расходы выше: комиссия брокера плюс налог на сделки около 0,15–0,2% при продаже;<br>• дат отчётов заранее нет — правило «не покупать перед отчётом» для Кореи не работает;<br>• курс воны влияет на результат в долларах.</p>'+
+'<p><b>Корея</b> — отдельный рынок (переключатель вверху «Торговли»):<br>• биржа открыта примерно <b>05:00–11:30 по Алматы</b>: сигнал приходит около 08:00, покупка — до 11:30;<br>• цены и стопы — в вонах, количество считается по вашему капиталу с учётом курса;<br>• расходы выше: комиссия брокера плюс налог на сделки около 0,15–0,2% при продаже;<br>• дат отчётов заранее нет — правило «не покупать перед отчётом» для Кореи не работает;<br>• курс воны влияет на результат в долларах.</p>'+
 '<p>Купить корейские акции можно через Interactive Brokers (в настройках разрешений на торговлю включить Korea).</p>',
 q:[['Когда покупать корейскую акцию по сигналу?',['Вечером, сразу после сигнала','Утром, с 05:00 до 11:30 по Алматы'],1,'Сигнал считается по закрытию — а биржа Кореи открывается утром по Алматы.'],
 ['Почему не больше 2 сделок в одной стране?',['Так требует брокер','Компании одной страны часто падают вместе — это одна ставка'],1,'Страновые риски (политика, валюта) бьют по всем сразу.']]}
@@ -4645,6 +4689,258 @@ function expCardHtml(){ if(LG.role!=='owner') return '';
   return stkCard(h);
 }
 var __stkSetHtml43=stkSetHtml; stkSetHtml=function(){ return __stkSetHtml43()+expCardHtml(); };
+
+/* ===================== 4.4: три зоны — 🏛 инвестиции · 📊 спокойная торговля · 🚀 агрессивная ===================== */
+var AGC='#ff7a1a';
+var ZONES={inv:{t:'🏛 Долгосрочные инвестиции',s:'покупаем хорошие компании на годы — качество и цена',c:'var(--green)'},
+  trade:{t:'📊 Спокойная торговля',s:'сделки на 1–6 месяцев · риск 1% на сделку · для учёбы и стабильности',c:'var(--blue)'},
+  aggr:{t:'🚀 Агрессивная торговля',s:'заработать сейчас · риск 2% на сделку · падения счёта на половину и больше · только часть капитала',c:AGC}};
+var ZONE_OF={market:'inv',analyze:'inv',rating:'inv',scr:'inv',scan:'inv',watch:'inv',cal:'inv',port:'inv',trade:'trade',aggr:'aggr'};
+(function(){ if(!STK_MODES.some(function(m){return m[0]==='aggr';})){ var i=-1; for(var k=0;k<STK_MODES.length;k++) if(STK_MODES[k][0]==='trade') i=k; STK_MODES.splice(i+1,0,['aggr','🚀 Агрессивная']); } })();
+/* 4.5: меню в два ряда — сверху зоны (всё видно сразу), ниже разделы выбранной зоны */
+function stkZoneOf(v){ return v==='today'?'today':(ZONE_OF[v]||'more'); }
+function stkZoneGo(z){ if(z==='today'||z==='trade'||z==='aggr') return stkView(z); STK.zl=STK.zl||{}; stkView(STK.zl[z]||(z==='inv'?'analyze':'ai')); }
+function stkModesHtml(){
+  var vis=STK_MODES.filter(function(m){ return (m[0]!=='port'&&m[0]!=='set')||LG.role==='owner'; }), cur=STK.view||'analyze', z=stkZoneOf(cur); STK.zl=STK.zl||{}; STK.zl[z]=cur;
+  var T=[['today','📋','Сегодня','var(--fg)'],['inv','🏛','Инвестиции','var(--green)'],['trade','📊','Спокойная','var(--blue)'],['aggr','🚀','Агрессивн.',AGC],['more','⋯','Ещё','var(--mut)']];
+  var h='<div style="flex:1;min-width:0"><div style="display:flex;gap:4px">'+T.map(function(t){ var on=z===t[0]; return '<button onclick="stkZoneGo(\''+t[0]+'\')" style="flex:1 1 0;min-width:0;min-height:46px;border:none;border-bottom:3px solid '+(on?t[3]:'transparent')+';background:'+(on?'var(--sur2)':'transparent')+';color:'+(on?t[3]:'var(--mut)')+';border-radius:9px 9px 0 0;padding:4px 1px;font-size:11px;line-height:1.25;font-weight:800;cursor:pointer;white-space:nowrap"><span style="font-size:16px">'+t[1]+'</span><br>'+t[2]+'</button>'; }).join('')+'</div>';
+  if(z==='inv'||z==='more'){ var c0=z==='inv'?'var(--green)':'var(--blue)';
+    h+='<div id="stk-sub" onscroll="STK.ms=this.scrollLeft" style="display:flex;gap:2px;overflow-x:auto;-webkit-overflow-scrolling:touch;padding:5px 0 2px">'+vis.filter(function(m){return stkZoneOf(m[0])===z;}).map(function(m){ var on=cur===m[0]; return '<button '+(on?'data-on="1" ':'')+'onclick="stkView(\''+m[0]+'\')" style="flex:none;border:none;background:'+(on?c0:'transparent')+';color:'+(on?'#fff':'var(--mut)')+';border-radius:9px;padding:8px 10px;font-size:12px;font-weight:800;cursor:pointer;white-space:nowrap">'+m[1]+'</button>'; }).join('')+'</div>'; }
+  return h+'</div>'; }
+function stkSubKeep(){ var r=document.getElementById('stk-sub'); if(!r) return; r.scrollLeft=STK.ms||0; var o=r.querySelector('[data-on]'); if(o&&STK.msv!==STK.view){ STK.msv=STK.view; r.scrollLeft=Math.max(0,o.offsetLeft-r.offsetLeft-60); } }
+function zoneBanner(z){ var Z=ZONES[z]; if(!Z) return '';
+  return '<div style="border-left:4px solid '+Z.c+';background:var(--sur);border-radius:10px;padding:8px 11px;margin-bottom:10px"><div style="font-size:13px;font-weight:800;color:'+Z.c+'">'+Z.t+'</div><div style="font-size:11.5px;color:var(--mut);margin-top:1px">'+Z.s+'</div></div>'; }
+var stkDraw_v44=stkDraw; stkDraw=function(){
+  if(STK.view==='aggr'){ var tb=document.getElementById('stk-tabs'), body=document.getElementById('stk-body'); if(!body) return; if(tb) tb.style.display='none';
+    var md=document.getElementById('stk-modes'); if(md) md.innerHTML=stkModesHtml(); body.innerHTML=zoneBanner('aggr')+agHtml(); return; }
+  stkDraw_v44(); stkSubKeep(); var z=ZONE_OF[STK.view], b=document.getElementById('stk-body');
+  if(z&&b&&!b.querySelector('[data-zone]')) b.insertAdjacentHTML('afterbegin','<div data-zone="1">'+zoneBanner(z)+'</div>'); };
+var stkView_v44=stkView; stkView=function(v){ stkView_v44(v); if(v==='aggr') agLoad(); };
+
+/* ---------- вкладка «🚀 Агрессивная» ---------- */
+var AGS={st:null,sub:'sig',err:null,form:null,busy:false};
+function agLoad(){ return stkAct('ag_state').then(function(j){ if(j&&j.error) throw new Error(j.text||j.error); AGS.st=j; AGS.err=null; if(STK.view==='aggr'||STK.view==='today') stkDraw(); })
+  .catch(function(e){ AGS.err=e.message||String(e); if(STK.view==='aggr') stkDraw(); }); }
+function agSub(s){ AGS.sub=s; AGS.form=null; stkDraw(); var b=document.getElementById('stk-body'); if(b) b.scrollTop=0; }
+function agWhy(w){ return {stop:'стоп −8%',be:'стоп в безубытке',trend:'ниже 50-дневной',trend20:'ниже 20-дневной после роста',time:'40 дней без роста',nodata:'нет данных'}[w]||w||'—'; }
+function agHtml(){
+  if(AGS.err&&!AGS.st) return stkCard('<div style="font-size:13px;color:var(--red)">'+esc(AGS.err)+'</div><div style="margin-top:8px">'+stkBtn('🔄 Повторить','agLoad()')+'</div>');
+  if(!AGS.st) return stkLoading('Загружаю агрессивную торговлю…');
+  var st=AGS.st, subs=[['sig','📡 Сигналы'],['paper','🎓 Учебный счёт']].concat(st.owner?[['my','📒 Мои сделки']]:[]).concat([['rules','📜 Правила']]);
+  var h='<div style="display:flex;gap:6px;overflow-x:auto;margin-bottom:10px">'+subs.map(function(s){ var on=AGS.sub===s[0]; return '<button onclick="agSub(\''+s[0]+'\')" style="flex:none;border:1px solid '+(on?AGC:'var(--brd)')+';background:'+(on?AGC:'var(--sur)')+';color:'+(on?'#fff':'var(--fg)')+';border-radius:10px;padding:7px 11px;font-size:12.5px;font-weight:800">'+s[1]+'</button>'; }).join('')+'</div>';
+  if(!st.set.on) h+=stkCard('<div style="font-size:13px">Агрессивная торговля выключена. Включить можно в «📜 Правила».</div>');
+  if(AGS.form) return h+agFormHtml();
+  if(AGS.sub==='paper') return h+agPaperHtml(); if(AGS.sub==='my'&&st.owner) return h+agMyHtml(); if(AGS.sub==='rules') return h+agRulesHtml();
+  return h+agSigHtml(); }
+function agSigHtml(){ var st=AGS.st, s=st.sig, h='';
+  if(!s) return stkCard('<div style="font-size:13px;line-height:1.55">Первый расчёт будет ночью (около 03:00 по Алматы, после закрытия биржи). Сервер проверит около 430 акций США и выберет самых сильных лидеров.</div>'+(st.can?'<div style="margin-top:8px">'+stkBtn('▶️ Рассчитать сейчас','agKick()')+'</div>':''));
+  var mk=s.market;
+  h+=stkCard('<div style="display:flex;gap:10px;align-items:center"><div style="width:14px;height:14px;border-radius:50%;background:'+(mk?'var(--green)':'var(--red)')+'"></div><div style="flex:1"><div style="font-size:13.5px;font-weight:800">'+(mk?'Рынок в росте — можно покупать лидеров':'Рынок ниже 200-дневной средней — новых покупок нет')+'</div><div style="font-size:11.5px;color:var(--mut)">Расчёт '+trdD(s.day)+' · проверено бумаг: '+s.n+' · ваш капитал для агрессивной: $'+Math.round(s.cap).toLocaleString('ru-RU')+' · риск '+(s.risk*100).toFixed(1).replace('.0','')+'% · открыто '+s.open+' из '+s.max+'</div></div></div>');
+  if(!mk){ h+=stkCard('<div style="font-size:13px;line-height:1.55">Когда S&P 500 ниже своей 200-дневной средней, лидеры падают вместе с рынком. Стратегия в это время только ведёт открытые сделки (стопы подтягиваются), а новых не открывает.</div>'); return h+agKickLine(); }
+  if(!s.list.length){ h+=stkCard('<div style="font-size:13px;line-height:1.55">'+(s.free<=0?'Все места заняты ('+s.open+' из '+s.max+'). Новые покупки — когда закроется одна из сделок.':s.noCash?'Лидеры есть, но свободные деньги закончились (осталось $'+(s.cash||0).toLocaleString('ru-RU')+'). Ждём закрытия сделок — в долг у брокера не покупаем.':'Сегодня нет лидеров, подходящих под все правила. Это нормально — без сигнала не покупаем.')+'</div>'); return h+agKickLine(); }
+  h+=stkCard('<div style="font-size:12.5px;line-height:1.5">📌 Самые сильные акции рынка: растущий тренд, рядом с годовым максимумом, сильнее 90% остальных.<br>🕒 Купить можно <b>'+esc(trBuyWhen('US').text)+'</b>, стоп −8% ставим сразу.'+(s.cash!=null?'<br>💵 Свободно <b>$'+s.cash.toLocaleString('ru-RU')+'</b> из $'+Math.round(s.cap).toLocaleString('ru-RU')+' — количество посчитано так, чтобы денег хватило на все карточки ниже.':'')+'</div>');
+  s.list.forEach(function(x){ var ch=x.chart||{};
+    h+=stkCard('<div style="display:flex;justify-content:space-between;align-items:center"><div>'+trdFlag(x.sym)+' '+stkTk(x.sym)+' <span style="font-size:11px;color:'+AGC+';font-weight:800">🚀 АГРЕССИВНАЯ</span></div><div style="font-size:15px;font-weight:800">'+trdF(x.price)+' $</div></div>'+
+      trdChart(ch,[{v:x.price,col:'var(--blue)',t:'вход'},{v:x.stop,col:'var(--red)',t:'стоп'}])+
+      '<div style="display:grid;grid-template-columns:1fr 1fr;gap:4px 10px;font-size:12.5px;margin-top:4px">'+
+      '<div>Стоп: <b style="color:var(--red)">'+trdF(x.stop)+'</b> (−8%)</div><div>Купить: <b>'+x.qty+' шт.</b> ≈ $'+x.sum.toLocaleString('ru-RU')+'</div>'+
+      '<div>Риск: $'+x.risk+' ('+(x.risk/st.sig.cap*100).toFixed(1).replace('.0','')+'%)</div><div>Сильнее '+x.rs+'% акций</div>'+
+      '<div>За полгода: <b style="color:'+trdPc(x.r126)+'">'+trdP(x.r126,0)+'</b></div><div>До годового максимума: '+trdP(x.hiGap,0)+'</div></div>'+
+      (x.part?'<div style="font-size:12px;color:var(--gold);margin-top:6px">Свободных денег хватает только на часть обычной позиции.</div>':'')+
+      (st.owner&&x.qty>=1?'<div style="margin-top:8px">'+stkBtn('✍️ Купил — записать','agForm(\''+x.sym+'\','+x.price+','+x.stop+','+x.qty+')',AGC,'#fff')+'</div>':'')); });
+  if(s.more) h+='<div style="font-size:11.5px;color:var(--mut);margin:-4px 0 10px">Подходят ещё '+s.more+' — показаны самые сильные, на которые хватает денег.</div>';
+  if(s.skipEarn&&s.skipEarn.length) h+='<div style="font-size:11.5px;color:var(--mut);margin:-4px 0 10px">Пропущены из-за отчёта в ближайшие 10 дней: '+s.skipEarn.map(function(x){return esc(x.sym)+' ('+esc(x.date)+')';}).join(', ')+'</div>';
+  return h+agKickLine(); }
+function agKickLine(){ return AGS.st.can?'<div style="margin-bottom:10px">'+stkBtn('🔄 Пересчитать','agKick()')+'</div>':''; }
+function agKick(){ stkAct('ag_run').then(function(j){ alert(j&&j.busy?'Расчёт уже идёт — обновите через 2–3 минуты.':'Запустил расчёт — результат через 2–3 минуты.'); setTimeout(agLoad,150000); }).catch(function(e){ alert(e.message); }); }
+function agPaperHtml(){ var st=AGS.st, pp=st.paper;
+  var intro=stkCard('<div style="font-size:13px;line-height:1.55">🎓 <b>Учебный счёт агрессивной</b> — виртуальные $10 000, торгует сам по правилам: риск 2%, обычно около 4 лидеров, докупка при +10%. Рядом — спокойная торговля и S&P 500 за то же время. <b>Смотрите 2–3 месяца</b>, прежде чем вкладывать реальные деньги.</div>');
+  if(!pp||!pp.eq||!pp.eq.length) return intro+stkCard('<div style="font-size:13px;color:var(--mut)">Первые данные — после ближайшего вечернего расчёта.</div>');
+  var e=pp.eq, v1=e[e.length-1][1], ret=v1/10000-1, sp0=e[0][2], sret=sp0?e[e.length-1][2]/sp0-1:null;
+  var M=st.main&&st.main.eq||[], d0=e[0][0], mB=null, mE=null; M.forEach(function(x){ if(x[0]<=d0) mB=x[1]; if(mB==null&&x[0]>=d0) mB=x[1]; mE=x[1]; }); var mret=mB&&mE?mE/mB-1:null;
+  var mBy={}; M.forEach(function(x){ mBy[x[0]]=x[1]; });
+  var C=pp.closed||[], w=C.filter(function(t){return t.ret>0;});
+  var row=function(n,r,c){ return '<div style="display:flex;justify-content:space-between;font-size:13px;padding:4px 0;border-top:1px solid var(--brd)"><span>'+n+'</span><b style="color:'+(r==null?'var(--mut)':trdPc(r))+'">'+(r==null?'—':trdP(r))+'</b></div>'; };
+  var h=intro+stkCard('<div style="display:flex;justify-content:space-between;align-items:baseline"><div style="font-size:13px;color:var(--mut)">С '+trdD(pp.start)+'</div><div style="font-size:18px;font-weight:800;color:'+AGC+'">$'+v1.toLocaleString('ru-RU')+'</div></div>'+
+    '<div style="font-size:12.5px;font-weight:800;margin-top:6px">Сравнение за одно и то же время</div>'+row('🚀 Агрессивная',ret)+row('📊 Спокойная (учебный счёт)',mret)+row('S&P 500',sret)+
+    (e.length>3?trdEqChart([{n:'🚀 агрессивная',col:AGC,v:e.map(function(x){return x[1];}),w:2},{n:'📊 спокойная',col:'var(--blue)',v:e.map(function(x){ return mB&&mBy[x[0]]?mBy[x[0]]/mB*10000:null; })},{n:'S&P 500',col:'var(--mut)',v:e.map(function(x){return x[2]&&sp0?x[2]/sp0*10000:null;})}]):'')+
+    '<div style="font-size:12.5px;margin-top:6px">Закрыто сделок: '+C.length+(C.length?' · прибыльных '+Math.round(w.length/C.length*100)+'% (на истории ~33% — это нормально: мелкие убытки, крупные прибыли)':'')+' · открыто: '+(pp.pos||[]).length+(pp.pend&&pp.pend.length?' · завтра покупка: '+pp.pend.join(', '):'')+'</div>');
+  if((pp.pos||[]).length) h+=stkCard('<div style="font-size:13.5px;font-weight:800;margin-bottom:6px">Открытые позиции</div>'+pp.pos.map(function(p){ var r=(p.last||p.entry)/p.entry-1; return '<div style="display:flex;justify-content:space-between;gap:6px;font-size:12.5px;padding:5px 0;border-top:1px solid var(--brd)"><div>'+stkTk(p.sym)+' <span style="color:var(--mut)">с '+trdD(p.d0)+(p.adds?' · докуплено':'')+' · стоп '+trdF(p.stop)+'</span></div><b style="color:'+trdPc(r)+'">'+trdP(r)+'</b></div>'; }).join(''));
+  if(C.length) h+=stkCard('<div style="font-size:13.5px;font-weight:800;margin-bottom:6px">Закрытые сделки</div>'+C.slice(0,25).map(function(t){ return '<div style="display:flex;justify-content:space-between;gap:6px;font-size:12.5px;padding:5px 0;border-top:1px solid var(--brd)"><div>'+stkTk(t.sym)+' <span style="color:var(--mut)">'+trdD(t.d0)+'–'+trdD(t.d1)+' · '+esc(agWhy(t.why))+'</span></div><b style="color:'+trdPc(t.ret)+'">'+trdP(t.ret)+'</b></div>'; }).join(''));
+  return h; }
+function agMyHtml(){ var st=AGS.st, L=(st.my&&st.my.list)||[], O=L.filter(function(t){return t.status==='open';}), C=L.filter(function(t){return t.status==='closed';}), h='';
+  h+='<div style="margin-bottom:10px">'+stkBtn('✍️ Записать покупку','agForm()',AGC,'#fff')+'</div>';
+  if(!O.length&&!C.length) return h+stkCard('<div style="font-size:13px;line-height:1.55">Здесь — только агрессивные сделки (риск 2%). Спокойные сделки остаются во вкладке «📊 Торговля → Мои сделки», они не смешиваются.</div>');
+  O.forEach(function(t){ var last=t.last||t.price, r=last/t.entry-1, act='';
+    if(t.exit) act='<div style="background:rgba(248,81,73,.12);border:1px solid var(--red);border-radius:10px;padding:8px;margin-top:8px;font-size:12.5px">🔴 <b>По плану — продать</b>: '+esc(agWhy(t.exit))+'. Продайте у брокера (сначала отмените стоп-заявку).<div style="margin-top:6px">'+stkBtn('Я продал','agSell(\''+t.id+'\','+last+')','var(--red)','#fff')+'</div></div>';
+    else if(t.addSig) act='<div style="background:rgba(255,122,26,.12);border:1px solid '+AGC+';border-radius:10px;padding:8px;margin-top:8px;font-size:12.5px">➕ <b>Докупить '+t.addSig.qty+' шт.</b> (~'+trdF(t.addSig.price)+') — сделка уже +'+Math.round((t.addSig.price/t.entry-1)*100)+'%. После докупки поднимите стоп у брокера до <b>'+trdF(t.entry*1.001)+'</b> (безубыток) и измените количество в стоп-заявке.<div style="display:flex;gap:6px;margin-top:6px">'+stkBtn('Докупил','agAddDone(\''+t.id+'\','+t.addSig.qty+','+t.addSig.price+')',AGC,'#fff')+stkBtn('Не буду','agMy(\'ag_my_skipadd\',{id:\''+t.id+'\'})')+'</div></div>';
+    else if(t.stop>(t.stopAck||t.stop0)*1.001) act='<div style="background:rgba(56,139,253,.12);border:1px solid var(--blue);border-radius:10px;padding:8px;margin-top:8px;font-size:12.5px">⬆️ Поднимите стоп у брокера до <b>'+trdF(t.stop)+'</b>.<div style="margin-top:6px">'+stkBtn('Поднял у брокера','agMy(\'ag_my_ack\',{id:\''+t.id+'\'})','var(--blue)','#fff')+'</div></div>';
+    h+=stkCard('<div style="display:flex;justify-content:space-between;align-items:center"><div>'+stkTk(t.sym)+' <span style="font-size:11px;color:var(--mut)">с '+trdD(t.d0)+(t.adds?' · докуплено':'')+'</span></div><b style="font-size:15px;color:'+trdPc(r)+'">'+trdP(r)+'</b></div>'+
+      '<div style="font-size:12.5px;margin-top:4px;color:var(--mut)">'+t.qty+' шт. · средняя '+trdF(t.price)+' · первая покупка '+trdF(t.entry)+' · стоп <b style="color:var(--red)">'+trdF(t.stop)+'</b> · сейчас '+trdF(last)+'</div>'+(t.big?'<div style="font-size:11.5px;color:var(--gold);margin-top:3px">⚠️ Риск по сделке больше правила '+Math.round((st.set.risk||0.02)*100)+'%.</div>':'')+act+
+      '<div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap">'+(t.exit?'':stkBtn('Я продал','agSell(\''+t.id+'\','+last+')'))+stkBtn('Стоп','agStop(\''+t.id+'\','+t.stop+')')+stkBtn('🗑','agDel(\''+t.id+'\')')+'</div>'); });
+  if(C.length){ var w=C.filter(function(t){return t.ret>0;}), pnl=C.reduce(function(s,t){return s+(t.pnl||0);},0);
+    h+=stkCard('<div style="font-size:13.5px;font-weight:800">Итог закрытых: <span style="color:'+trdPc(pnl)+'">'+(pnl>=0?'+':'−')+'$'+Math.abs(Math.round(pnl)).toLocaleString('ru-RU')+'</span></div><div style="font-size:12px;color:var(--mut);margin:2px 0 6px">Сделок '+C.length+' · прибыльных '+Math.round(w.length/C.length*100)+'% · вовремя по сигналу выхода: '+C.filter(function(t){return t.onTime!==false;}).length+' из '+C.length+'</div>'+
+      C.slice(0,30).map(function(t){ return '<div style="display:flex;justify-content:space-between;gap:6px;font-size:12.5px;padding:5px 0;border-top:1px solid var(--brd)"><div>'+stkTk(t.sym)+' <span style="color:var(--mut)">'+trdD(t.d0)+'–'+trdD(t.d1)+'</span></div><b style="color:'+trdPc(t.ret)+'">'+trdP(t.ret)+'</b></div>'; }).join('')); }
+  return h; }
+function agForm(sym,price,stop,qty){ AGS.form={sym:sym||'',price:price||'',stop:stop||'',qty:qty||'',mood:''}; AGS.sub='my'; stkDraw(); }
+function agFormHtml(){ var f=AGS.form, s=AGS.st.set;
+  var moods=TRD_MOODS.map(function(m){ var on=f.mood===m[0]; return '<button onclick="agFormKeep();AGS.form.mood=\''+m[0]+'\';stkDraw()" style="border:1px solid '+(on?AGC:'var(--brd)')+';background:'+(on?AGC:'var(--sur2)')+';color:'+(on?'#fff':'var(--fg)')+';border-radius:9px;padding:6px 9px;font-size:12px">'+m[1]+'</button>'; }).join(' ');
+  return stkCard('<div style="font-size:14px;font-weight:800;color:'+AGC+'">🚀 Записать агрессивную покупку</div><div style="font-size:12px;color:var(--mut);margin:3px 0 8px">Капитал для агрессивной: $'+Math.round(s.cap).toLocaleString('ru-RU')+' · риск '+(s.risk*100).toFixed(1).replace('.0','')+'% = $'+Math.round(s.cap*s.risk)+' на сделку</div>'+
+    '<div style="display:grid;gap:7px">'+trdInp('agf-sym','Тикер',f.sym)+trdInp('agf-qty','Количество, шт.',f.qty,'number')+trdInp('agf-price','Цена покупки, $',f.price,'number')+trdInp('agf-stop','Стоп-лосс, $ (−8%)',f.stop,'number')+'</div>'+
+    '<div style="font-size:12.5px;margin:8px 0 5px">Настроение:</div><div style="display:flex;flex-wrap:wrap;gap:5px">'+moods+'</div>'+
+    '<div style="font-size:12px;color:var(--mut);margin-top:8px">Сразу после покупки поставьте у брокера стоп-заявку «до отмены» на всё количество.</div>'+
+    '<div style="display:flex;gap:8px;margin-top:10px">'+stkBtn(AGS.busy?'⏳…':'💾 Записать','agSave()',AGC,'#fff')+stkBtn('Отмена','AGS.form=null;stkDraw()')+'</div>'); }
+function agFormKeep(){ var g=function(id){ return (document.getElementById(id)||{}).value; }; var f=AGS.form; if(!f) return; f.sym=g('agf-sym')||f.sym; f.qty=g('agf-qty')||f.qty; f.price=g('agf-price')||f.price; f.stop=g('agf-stop')||f.stop; }
+function agSave(){ agFormKeep(); var f=AGS.form; if(AGS.busy) return; AGS.busy=true; stkDraw();
+  stkAct('ag_my_add',{t:{sym:f.sym,qty:+f.qty,price:+f.price,stop:+f.stop,mood:f.mood}}).then(function(j){ AGS.busy=false; if(j.error){ alert(j.text||j.error); stkDraw(); return; } AGS.st.my=j.my; AGS.form=null; AGS.sub='my'; stkDraw(); })
+  .catch(function(e){ AGS.busy=false; alert(e.message); stkDraw(); }); }
+function agMy(a,t){ return stkAct(a,{t:t}).then(function(j){ if(j.error){ alert(j.text||j.error); return; } AGS.st.my=j.my; stkDraw(); }).catch(function(e){ alert(e.message); }); }
+function agSell(id,last){ var p=prompt('Цена продажи, $',last); if(p==null) return; agMy('ag_my_close',{id:id,price:+String(p).replace(',','.')}); }
+function agStop(id,cur){ var p=prompt('Новый стоп-лосс, $ (поднимать можно, опускать — нельзя)',cur); if(p==null) return; agMy('ag_my_stop',{id:id,stop:+String(p).replace(',','.')}); }
+function agAddDone(id,q,px){ var a=prompt('Сколько докупили, шт.?',q); if(a==null) return; var b=prompt('По какой цене, $?',px); if(b==null) return; agMy('ag_my_addexec',{id:id,qty:+a,price:+String(b).replace(',','.')}); }
+function agDel(id){ if(confirm('Удалить запись о сделке? (для ошибочных записей)')) agMy('ag_my_del',{id:id}); }
+function agRulesHtml(){ var st=AGS.st, R=st.research||{}, s=st.set, pc=function(x){ return x==null?'—':(x>0?'+':'')+Math.round(x*100)+'%'; };
+  var h=stkCard('<div style="font-size:14px;font-weight:800;color:'+AGC+'">🚀 Правила агрессивной торговли</div><ol style="font-size:13px;line-height:1.55;padding-left:18px;margin:6px 0 0">'+
+    '<li>Покупаем <b>самых сильных лидеров сразу</b>, не дожидаясь отката: растущий тренд, рядом с годовым максимумом, сильнее 90% акций.</li>'+
+    '<li>Только когда S&P 500 выше своей 200-дневной средней.</li>'+
+    '<li>Риск <b>2%</b> капитала агрессивной на сделку, стоп <b>−8%</b> сразу у брокера. Позиция ≈ 25% капитала, поэтому денег хватает примерно на <b>4 акции</b>. В долг у брокера не покупаем.</li>'+
+    '<li>При <b>+10%</b> — одна докупка (половина первой покупки), стоп — в безубыток.</li>'+
+    '<li>При <b>+20%</b> стоп переносится в безубыток.</li>'+
+    '<li>Выход: закрытие ниже 50-дневной средней (после +25% — ниже 20-дневной) или 40 дней без результата.</li>'+
+    '<li>Не покупаем за 10 дней до отчёта компании.</li></ol>');
+  h+=stkCard('<div style="font-size:13.5px;font-weight:800">Проверка на истории ('+esc(R.at||'')+')</div><div style="font-size:12px;color:var(--mut);margin:2px 0 6px">457 акций США, 2016–2026, комиссии учтены</div>'+
+    [['В среднем за год',pc(R.all&&R.all.cagr)+' (S&P 500: '+pc(R.spy&&R.spy.cagr)+')'],['Худшее падение счёта',pc(R.all&&R.all.dd)+' (S&P 500: '+pc(R.spy&&R.spy.dd)+')'],['2016–2021 / 2022–2026',pc(R.is)+' / '+pc(R.oos)],['Если случайно убрать пятую часть акций',esc(R.drop20||'—')+', падение до '+pc(R.drop20dd)],['Без 60 главных победителей',pc(R.noTop60)+', падение '+pc(R.noTop60dd)],['Только 144 крупнейшие компании',pc(R.app144)],['Убыточных годовых отрезков',R.year?Math.round(R.year.lossShare*100)+'%, худший '+pc(R.year.worst):'—']].map(function(r){ return '<div style="display:flex;justify-content:space-between;gap:8px;font-size:12.5px;padding:4px 0;border-top:1px solid var(--brd)"><span>'+r[0]+'</span><b style="text-align:right">'+r[1]+'</b></div>'; }).join('')+
+    '<div style="font-size:12.5px;line-height:1.5;margin-top:8px;background:rgba(255,122,26,.1);border-radius:9px;padding:8px">Честно: разумно надеяться на <b>'+esc(R.expect||'15–25%')+' в год</b>, а не на 44%. Список акций составлен «задним числом», а сами правила выбраны, когда обе части истории уже были видны. Каждый пятый год — убыточный, счёт может упасть больше чем вдвое. Прибыльных сделок около трети. <b>Только на часть капитала</b> и после 2–3 месяцев учебного счёта.</div>');
+  if(st.can) h+=stkCard('<div style="font-size:13.5px;font-weight:800;margin-bottom:6px">Настройки</div><div style="display:grid;gap:7px">'+
+    '<label style="font-size:12px;color:var(--mut)">Капитал для агрессивной, $ (только эта часть счёта)</label>'+trdInp('ags-cap','Капитал, $',s.cap,'number')+
+    '<label style="font-size:12px;color:var(--mut)">Риск на сделку, % (по проверке: 2% — лучший баланс; 1% — спокойнее)</label>'+trdInp('ags-risk','Риск, %',(s.risk*100).toFixed(1).replace('.0',''),'number')+
+    '<label style="font-size:12px;color:var(--mut)">Максимум акций одновременно (денег обычно хватает на 4)</label>'+trdInp('ags-max','До',s.max,'number')+
+    '<label style="font-size:13px;display:flex;gap:8px;align-items:center"><input id="ags-on" type="checkbox"'+(s.on?' checked':'')+'> Агрессивная торговля включена</label></div>'+
+    '<div style="margin-top:10px">'+stkBtn('💾 Сохранить','agSetSave()',AGC,'#fff')+'</div>');
+  return h; }
+function agSetSave(){ var g=function(id){ return (document.getElementById(id)||{}); };
+  stkAct('ag_set',{set:{cap:+g('ags-cap').value,risk:(+String(g('ags-risk').value).replace(',','.'))/100,max:+g('ags-max').value,on:!!g('ags-on').checked}}).then(function(j){ if(j.error){ alert(j.text||j.error); return; } AGS.st.set=j.set; alert('Сохранено. Сигналы пересчитаются за 1–2 минуты.'); setTimeout(agLoad,90000); stkDraw(); }).catch(function(e){ alert(e.message); }); }
+
+/* ---------- «Сегодня»: дела разложены по трём зонам ---------- */
+var tdLoad_v44=tdLoad; tdLoad=function(){ tdLoad_v44(); agLoad(); };
+function tdZone(z,A,I){ var Z=ZONES[z]; if(!A.length&&!I.length) return '';
+  return stkCard('<div style="font-size:13.5px;font-weight:800;color:'+Z.c+'">'+Z.t+'</div><div style="font-size:11px;color:var(--mut)">'+Z.s+'</div>'+
+    (A.length?A.join(''):'<div style="font-size:12.5px;color:var(--green);padding-top:8px">✅ Срочных дел нет.</div>')+(I.length?'<div style="opacity:.8">'+I.join('')+'</div>':''),'border-left:4px solid '+Z.c); }
+function tdHtml(){
+  if(TD.busy&&!TD.at) return stkLoading('Собираю дела на сегодня…');
+  var inv={A:[],I:[]}, tr={A:[],I:[]}, ag={A:[],I:[]}, st=TD.tr, own=LG.role==='owner';
+  if(st){ var sig=st.sig||{}, my=(st.my&&st.my.list)||[]; var A=tr.A, I=tr.I;
+    my.filter(function(t){return t.status==='open'&&t.exit;}).forEach(function(t){ A.push(tdRow('🔴','<b>'+esc(t.sym)+'</b>: по плану — продать ('+esc(trdWhyLong(t.exit))+'). Продайте у брокера и нажмите «Я продал».',"stkView('trade');trdSub('my')")); });
+    my.filter(function(t){return t.status==='open'&&!t.exit&&t.stop>(t.stopAck||t.stop0)*1.001;}).forEach(function(t){ A.push(tdRow('⬆️','<b>'+esc(t.sym)+'</b>: поднимите стоп у брокера до <b>'+trdF(t.stop)+'</b>.',"stkView('trade');trdSub('my')")); });
+    my.filter(function(t){return t.status==='open'&&t.earn;}).forEach(function(t){ I.push(tdRow('📅','<b>'+esc(t.sym)+'</b>: отчёт '+esc(t.earn)+' — возможен резкий скачок цены. Стоп стоит, по правилам ничего не делаем.')); });
+    if(sig.health&&sig.health.bad) A.push(tdRow('🩺',esc(sig.health.text),"stkView('trade');trdSub('strat')"));
+    if(!st.set.strat) A.push(tdRow('🧪','Стратегия ещё не выбрана — откройте, приложение подберёт её само (1–2 мин).',"stkView('trade')"));
+    else if(sig.day){ var L=sig.list||[]; if(!sig.market) I.push(tdRow('🔴','Рынок ниже 200-дневной средней — новых сделок не открываем.'));
+      else if(L.length) A.push(tdRow('📡','Новые сигналы: '+L.map(function(x){return '<b>'+esc(x.sym)+'</b>';}).join(', ')+'. Покупка: '+esc(trBuyWhen('US').text)+'.',"stkView('trade');trdSub('sig')"));
+      else I.push(tdRow('📡','Сигналов сегодня нет — это нормально, без сигнала не входим.')); }
+    var ks=st.ksig; if(st.set.krStrat&&ks&&ks.day){ var KL=ks.list||[], NM=st.krNames||{}; if(KL.length) A.push(tdRow('🇰🇷','Корея: сигналы — '+KL.map(function(x){return '<b>'+esc(NM[x.sym]||x.sym)+'</b>';}).join(', ')+'. Покупка: '+esc(trBuyWhen('KR').text)+'.',"stkView('trade');TRD.mkt='KR';trdSub('sig')")); else I.push(tdRow('🇰🇷','Корея: '+(ks.market?'сигналов нет':(ks.bearOn?'рынок падает — режим падения, сигналов нет':'рынок ниже 200-дневной — новых сделок нет'))+'.')); }
+    if(sig.day&&!sig.market&&sig.bearOn) I.push(tdRow('🔴','США: рынок падает — работает режим падения (защитные активы и сильные акции, риск 0,5%).'));
+    var pp=st.paper; if(pp&&pp.eq&&pp.eq.length){ var z=pp.eq[pp.eq.length-1]; I.push(tdRow('🎓','Учебный счёт: <b>$'+z[1].toLocaleString('ru-RU')+'</b> ('+trdP(z[1]/10000-1)+' с '+trdD(pp.start)+')',"stkView('trade');trdSub('paper')")); }
+    var nx=TR_LESSONS.filter(function(l){ var e=(st.edu||{})[l.id]; return !(e&&e.score>=60); })[0]; if(nx) I.push(tdRow('📚','Следующий урок: «'+esc(nx.t)+'» (~'+nx.min+' мин)',"stkView('trade');trdOpenLes('"+nx.id+"')")); }
+  var G=AGS.st; if(G&&G.set&&G.set.on){ var gs=G.sig, gm=(G.my&&G.my.list)||[];
+    gm.filter(function(t){return t.status==='open'&&t.exit;}).forEach(function(t){ ag.A.push(tdRow('🔴','<b>'+esc(t.sym)+'</b>: по плану — продать ('+esc(agWhy(t.exit))+').',"stkView('aggr');agSub('my')")); });
+    gm.filter(function(t){return t.status==='open'&&!t.exit&&t.addSig;}).forEach(function(t){ ag.A.push(tdRow('➕','<b>'+esc(t.sym)+'</b>: докупить '+t.addSig.qty+' шт., затем стоп в безубыток '+trdF(t.entry*1.001)+'.',"stkView('aggr');agSub('my')")); });
+    gm.filter(function(t){return t.status==='open'&&!t.exit&&!t.addSig&&t.stop>(t.stopAck||t.stop0)*1.001;}).forEach(function(t){ ag.A.push(tdRow('⬆️','<b>'+esc(t.sym)+'</b>: поднимите стоп у брокера до <b>'+trdF(t.stop)+'</b>.',"stkView('aggr');agSub('my')")); });
+    if(gs&&gs.day){ if(!gs.market) ag.I.push(tdRow('🔴','Рынок ниже 200-дневной — новых агрессивных покупок нет.'));
+      else if(gs.list&&gs.list.length) ag.A.push(tdRow('🚀','Лидеры для покупки: '+gs.list.map(function(x){return '<b>'+esc(x.sym)+'</b> ('+x.qty+' шт.)';}).join(', ')+'. Покупка: '+esc(trBuyWhen('US').text)+', стоп −8% сразу.',"stkView('aggr');agSub('sig')"));
+      else ag.I.push(tdRow('🚀',gs.free<=0?'Все места заняты — ждём закрытия сделок.':'Подходящих лидеров сегодня нет.')); }
+    var gp=G.paper; if(gp&&gp.eq&&gp.eq.length){ var zz=gp.eq[gp.eq.length-1]; ag.I.push(tdRow('🎓','Учебный счёт 🚀: <b>$'+zz[1].toLocaleString('ru-RU')+'</b> ('+trdP(zz[1]/10000-1)+' с '+trdD(gp.start)+')',"stkView('aggr');agSub('paper')")); } }
+  (TD.watch||[]).filter(function(x){return x.hit;}).forEach(function(x){ inv.A.push(tdRow('🎯','<b>'+esc(x.sym)+'</b>: цена дошла до цели '+stkF(x.target)+' — откройте свежий разбор перед покупкой.',"stkOpenSym('"+esc(x.sym)+"')")); });
+  if(own&&TD.port){ TD.port.forEach(function(p){ var h0=p.hold||{}; if(h0.key==='sell'||h0.key==='trim') inv.A.push(tdRow(h0.icon||'🟠','Портфель: <b>'+esc(p.sym)+'</b> — '+esc(h0.label||'')+((p.signals&&p.signals[0])?': '+esc(p.signals[0].text||''):''),"stkView('port')")); });
+    var al=stkAllocCalc(); if(al&&al.warn.length) inv.I.push(tdRow('⚖️',al.warn.map(esc).join('<br>'),"stkView('port')")); }
+  if(!inv.A.length&&!inv.I.length) inv.I.push(tdRow('🏛','Новых дел по долгосрочным инвестициям нет. Ищите компании в «Поиске», ставьте цели в «Целях».',"stkView('scan')"));
+  var nA=inv.A.length+tr.A.length+ag.A.length;
+  var h=stkCard('<div style="font-size:15px;font-weight:800">📋 Сегодня</div><div style="font-size:12px;color:var(--mut);margin-top:2px">'+new Date().toLocaleDateString('ru-RU',{weekday:'long',day:'numeric',month:'long'})+(TD.busy?' · обновляю…':'')+' · '+(nA?'<b style="color:var(--fg)">дел: '+nA+'</b>':'<span style="color:var(--green)">срочных дел нет</span>')+'</div>');
+  h+=tdZone('inv',inv.A,inv.I)+tdZone('trade',tr.A,tr.I)+tdZone('aggr',ag.A,ag.I);
+  h+='<div style="margin-bottom:10px">'+stkBtn('🔄 Обновить','TD.at=0;tdLoad();stkDraw()')+'</div>';
+  return h; }
+/* в «📊 Торговле» явно сказать, что агрессивные сделки живут отдельно */
+var trdMyHtml_v44=trdMyHtml; trdMyHtml=function(){ return '<div style="font-size:11.5px;color:var(--mut);margin-bottom:8px">Здесь — спокойные сделки (риск 1%). Агрессивные — во вкладке <a onclick="stkView(\'aggr\');agSub(\'my\')" style="color:'+AGC+';cursor:pointer;font-weight:800">🚀 Агрессивная</a>.</div>'+trdMyHtml_v44(); };
+
+/* ===================== 4.6: «Пульт» — открыл, увидел, сделал. Всё остальное ведёт автопилот ===================== */
+var AU={st:null,f:null,busy:false,all:false,err:null};
+function auLoad(){ return stkAct('au_state').then(function(j){ if(j&&j.error) throw new Error(j.text||j.error); AU.st=j; AU.err=null; if(STK.view==='today') stkDraw(); if(j.heal&&!AU.wait){ AU.wait=true; setTimeout(function(){ AU.wait=false; if(STK.view==='today'){ TD.at=0; tdLoad(); } },240000); } }).catch(function(e){ AU.err=e.message||String(e); if(STK.view==='today') stkDraw(); }); }
+var tdLoad_v46=tdLoad; tdLoad=function(){ tdLoad_v46(); auLoad(); };
+/* меню: на пульте — одна строка, остальное по кнопке «Подробнее» */
+var stkModesHtml_v46=stkModesHtml; stkModesHtml=function(){ if((STK.view||'')!=='today'||AU.menu) return stkModesHtml_v46();
+  STK.zl=STK.zl||{}; return '<div style="flex:1;display:flex;align-items:center;justify-content:space-between;padding:2px 6px 6px"><b style="font-size:16px">📋 Пульт</b><button onclick="AU.menu=true;stkDraw()" style="border:1px solid var(--brd);background:var(--sur);color:var(--fg);border-radius:10px;padding:9px 13px;font-size:12.5px;font-weight:800">Подробнее ›</button></div>'; };
+var stkView_v46=stkView; stkView=function(v){ if(v!=='today') AU.menu=false; else if(STK.view!=='today') AU.menu=false; stkView_v46(v); };
+
+function auBox(col,title,body,btns){ return '<div style="background:var(--sur);border:1px solid var(--brd);border-left:5px solid '+col+';border-radius:14px;padding:13px 14px;margin-bottom:10px"><div style="font-size:16px;font-weight:800;line-height:1.3">'+title+'</div><div style="font-size:13.5px;line-height:1.55;margin-top:5px">'+body+'</div>'+(btns?'<div style="display:flex;gap:8px;margin-top:11px;flex-wrap:wrap">'+btns+'</div>':'')+'</div>'; }
+function auBtn(t,on,bg,fg){ return '<button onclick="'+on+'" style="flex:1 1 40%;min-height:44px;border:1px solid '+(bg||'var(--brd)')+';background:'+(bg||'var(--sur2)')+';color:'+(fg||'var(--fg)')+';border-radius:12px;font-size:14px;font-weight:800;cursor:pointer">'+t+'</button>'; }
+function auCur(t){ return t.mkt==='KR'?'₩':'$'; }
+function auMoney(t,v){ return auCur(t)+(t.mkt==='KR'?Math.round(v).toLocaleString('ru-RU'):trdF(v)); }
+function auKind(k){ return k==='aggr'?'<span style="color:'+AGC+'">🚀 агрессивная</span>':'<span style="color:var(--blue)">📊 спокойная</span>'; }
+/* ---- форма «сколько и по какой цене» прямо в карточке ---- */
+function auOpen(key,o){ AU.f=Object.assign({key:key},o); stkDraw(); }
+function auFormHtml(key){ var f=AU.f; if(!f||f.key!==key) return ''; var inp=function(id,l,v){ return '<label style="flex:1;min-width:0;font-size:12px;color:var(--mut)">'+l+'<input id="'+id+'" inputmode="decimal" value="'+esc(v)+'" style="width:100%;box-sizing:border-box;margin-top:3px;background:var(--sur2);border:1px solid var(--brd);color:var(--fg);border-radius:10px;padding:10px;font-size:16px"></label>'; };
+  return '<div style="border-top:1px solid var(--brd);margin-top:11px;padding-top:10px"><div style="font-size:12.5px;margin-bottom:7px">Впишите, как исполнилось у брокера:</div><div style="display:flex;gap:8px">'+(f.op!=='sell'?inp('au-q','Штук',f.qty):'')+inp('au-p','Цена',f.price)+'</div><div style="display:flex;gap:8px;margin-top:9px">'+auBtn(AU.busy?'⏳…':'Записать','auSave()','var(--green)','#fff')+auBtn('Отмена','AU.f=null;stkDraw()')+'</div></div>'; }
+function auNum(id){ return +String((document.getElementById(id)||{}).value||'').replace(/\s/g,'').replace(',','.'); }
+function auSave(){ var f=AU.f; if(!f||AU.busy) return; var q=f.op==='sell'?null:auNum('au-q'), p=auNum('au-p'); if(!(p>0)||(q!==null&&!(q>0))){ alert('Впишите число.'); return; }
+  var ag=f.k==='aggr', act, t;
+  if(f.op==='buy'){ var stop=Math.min(f.stop,p*0.995); if(ag) stop=+(p*0.92).toFixed(2); else stop=+(p*(1-f.dist)).toFixed(2); act=ag?'ag_my_add':'tr_my_add'; t={sym:f.sym,qty:q,price:p,stop:stop,plan:true,strat:f.strat}; }
+  else if(f.op==='add'){ act='ag_my_addexec'; t={id:f.id,qty:q,price:p}; } else { act=ag?'ag_my_close':'tr_my_close'; t={id:f.id,price:p}; }
+  f.qty=q; f.price=p; AU.busy=true; stkDraw();
+  stkAct(act,{t:t}).then(function(j){ AU.busy=false; if(j.error){ alert(j.text||j.error); stkDraw(); return; } auMyPut(ag,j.my); AU.f=null; stkDraw(); }).catch(function(e){ AU.busy=false; alert(e.message||e); stkDraw(); }); }
+function auMyPut(ag,my){ if(ag){ if(AGS.st) AGS.st.my=my; } else { if(TD.tr) TD.tr.my=my; if(TRD.st) TRD.st.my=my; } }
+function auAck(k,id){ if(AU.busy) return; AU.busy=true; stkAct(k==='aggr'?'ag_my_ack':'tr_my_ack',{t:{id:id}}).then(function(j){ AU.busy=false; if(j.error) alert(j.text||j.error); else auMyPut(k==='aggr',j.my); stkDraw(); }).catch(function(e){ AU.busy=false; alert(e.message||e); }); }
+function auNoAdd(id){ stkAct('ag_my_skipadd',{t:{id:id}}).then(function(j){ if(!j.error) auMyPut(true,j.my); stkDraw(); }).catch(function(e){ alert(e.message||e); }); }
+function auSkip(k,sym){ AU.st.skip=AU.st.skip||{}; AU.st.skip[k+':'+sym]=Date.now(); stkDraw(); stkAct('au_skip',{k:k,sym:sym}).catch(function(){}); }
+function auCapSave(){ var v=auNum('au-cap'); if(!(v>=200)){ alert('Введите сумму от $200.'); return; } stkAct('au_cap',{total:v}).then(function(j){ if(j.error){ alert(j.text||j.error); return; } AU.st.capSet=true; AU.editCap=false; AU.st.total=v; if(TD.tr) TD.tr.set.cap=j.cap; setTimeout(function(){ if(STK.view==='today'){ tdLoad(); } },20000); stkDraw(); }).catch(function(e){ alert(e.message||e); }); }
+
+/* ---- дела по уже открытым сделкам ---- */
+function auMine(k,L){ var out=[], today=Math.floor(Date.now()/864e5);
+  L.filter(function(t){return t.status==='open';}).forEach(function(t){ var key=k+t.id, nm=esc((trdNm&&trdNm(t.sym))||t.sym), last=t.last||t.price;
+    if(t.exit) out.push(auBox('var(--red)','🔴 ПРОДАТЬ: '+nm+', '+t.qty+' шт.',auKind(k)+' · последняя цена '+auMoney(t,last)+'<br>Почему: '+esc(k==='aggr'?agWhy(t.exit):trdWhyLong(t.exit))+'<br>Когда: <b>'+esc(trBuyWhen(t.mkt==='KR'?'KR':'US').text)+'</b>. Сначала отмените стоп-заявку. Если стоп уже сработал — впишите цену продажи.',AU.f&&AU.f.key===key?'':auBtn('Продал','auOpen(\''+key+'\',{op:\'sell\',k:\''+k+'\',id:\''+t.id+'\',price:'+last+'})','var(--red)','#fff'))+(AU.f&&AU.f.key===key?'<div style="margin:-4px 0 12px;padding:0 6px">'+auFormHtml(key)+'</div>':''));
+    else if(k==='aggr'&&t.addSig) out.push(auBox(AGC,'➕ ДОКУПИТЬ: '+nm+', '+t.addSig.qty+' шт. по ~'+auMoney(t,t.addSig.price),auKind(k)+' · сделка растёт<br>После докупки поднимите стоп до <b>'+auMoney(t,t.entry*1.001)+'</b> на все акции.<br>Когда: <b>'+esc(trBuyWhen('US').text)+'</b>',AU.f&&AU.f.key===key?'':auBtn('Докупил','auOpen(\''+key+'\',{op:\'add\',k:\'aggr\',id:\''+t.id+'\',qty:'+t.addSig.qty+',price:'+t.addSig.price+'})',AGC,'#fff')+auBtn('Не буду','auNoAdd(\''+t.id+'\')'))+(AU.f&&AU.f.key===key?'<div style="margin:-4px 0 12px;padding:0 6px">'+auFormHtml(key)+'</div>':''));
+    else if(!t.stopAck&&t.stop0&&t.stop<=t.stop0*1.001&&today-(t.d0||0)<=10) out.push(auBox('var(--gold)','🛡 ПОСТАВИТЬ СТОП: '+nm,'Стоп-заявка на продажу <b>'+t.qty+' шт.</b> по цене <b>'+auMoney(t,t.stop)+'</b>, срок «до отмены» (GTC).',auBtn('Поставил','auAck(\''+k+'\',\''+t.id+'\')','var(--gold)','#111')));
+    else if(t.stop>(t.stopAck||t.stop0)*1.001) out.push(auBox('var(--blue)','⬆️ ПОДНЯТЬ СТОП: '+nm+' до '+auMoney(t,t.stop),'Измените стоп-заявку у брокера: '+t.qty+' шт., было '+auMoney(t,t.stopAck||t.stop0)+'.',auBtn('Поднял','auAck(\''+k+'\',\''+t.id+'\')','var(--blue)','#fff'))); });
+  return out; }
+/* ---- покупки ---- */
+function auBuys(k){ var A=AU.st, lab=A.lab[k], sig=k==='aggr'?(AGS.st&&AGS.st.sig):(TD.tr&&TD.tr.sig); if(!sig||!sig.day||!sig.market&&!sig.bearOn||sig.day<A.exp) return []; if(k==='aggr'&&!A.agOn) return [];
+  var my=((k==='aggr'?(AGS.st.my||{}).list:((TD.tr.my||{}).list))||[]).filter(function(t){return t.status==='open';}), max=k==='aggr'?(AGS.st.set.max||8):(TD.tr.set.maxPos||6), used=0, out=[];
+  if(k!=='aggr'){ TRD.st=TD.tr; TRD.real=TD.tr; TRD.krCur=false; }
+  (sig.list||[]).forEach(function(x){ var sk=(A.skip||{})[k+':'+x.sym]; if(sk&&Date.now()-sk<5*864e5) return; if(my.length+out.length>=max||my.some(function(t){return t.sym===x.sym;})||(sig.secFull||[]).indexOf(x.sym)>=0) return;
+    var q=k==='aggr'?x.qty:trdQty(x.price,x.stop,x.rm,used); if(q<1) return; if(k!=='aggr') used+=q*x.price; out.push({k:k,x:x,q:q,st:lab.st}); });
+  return out; }
+function auBuyHtml(b){ var x=b.x, key='b'+b.k+x.sym, ok=b.st==='ok', open=AU.f&&AU.f.key===key, d=x.price-x.stop;
+  var tag={ok:'✅ Проверено на учебном счёте — можно небольшой суммой',learn:'🎓 Учебный сигнал — учебный счёт купит сам, вам пока достаточно смотреть',weak:'⚠️ Учебный счёт отстаёт от S&P 500 — реальными лучше не покупать',stop:'⛔ Новые покупки на паузе: счёт упал сильнее, чем на истории'}[b.st];
+  var btn=LG.role!=='owner'||open||b.st==='stop'?'':auBtn('Купил','auOpen(\''+key+'\',{op:\'buy\',k:\''+b.k+'\',sym:\''+x.sym+'\',qty:'+b.q+',price:'+x.price+',stop:'+x.stop+',dist:'+(d/x.price)+',strat:\''+esc(AU.st.strat||'')+'\'})',ok?'var(--green)':null,ok?'#fff':null)+auBtn('Пропустить','auSkip(\''+b.k+'\',\''+x.sym+'\')');
+  return auBox(ok?'var(--green)':'var(--mut)',(ok?'🟢 КУПИТЬ: ':'🎓 ')+esc(x.sym)+', '+b.q+' шт. по ~$'+trdF(x.price),
+    '<div style="display:flex;justify-content:space-between;gap:8px"><span>Стоп-лосс: <b style="color:var(--red)">$'+trdF(x.stop)+'</b></span><span>Риск: <b>$'+Math.round(b.q*d)+'</b></span><span>Сумма: <b>$'+Math.round(b.q*x.price).toLocaleString('ru-RU')+'</b></span></div>'+auKind(b.k)+' · '+esc(b.k==='aggr'?'сильнее '+x.rs+'% акций':((x.why||[]).slice(0,2).join('; ')))+'<div style="font-size:12.5px;color:var(--mut);margin-top:4px">'+tag+'</div>'+auFormHtml(key),btn); }
+/* ---- учебные счета ---- */
+function auAccHtml(){ var A=AU.st, st={ok:['✅','var(--green)','проверено — можно небольшой суммой'],learn:['🎓','var(--blue)','идёт проверка'],weak:['⚠️','var(--gold)','отстаёт от S&P 500 — лучше индекс'],stop:['⛔','var(--red)','на паузе: упал сильнее, чем на истории']};
+  var row=function(k,n){ var L=A.lab[k], s=st[L.st], pr=Math.min(100,Math.round(L.n/L.need*100)); return '<div style="padding:10px 0;border-top:1px solid var(--brd)" onclick="stkView(\''+(k==='aggr'?'aggr':'trade')+'\');'+(k==='aggr'?'agSub(\'paper\')':'trdSub(\'paper\')')+'"><div style="display:flex;justify-content:space-between;font-size:14px;font-weight:800"><span>'+n+'</span><span style="color:'+trdPc(L.ret)+'">'+(L.val?trdP(L.ret,1):'—')+'</span></div><div style="display:flex;justify-content:space-between;font-size:12.5px;color:var(--mut);margin-top:2px"><span>S&P 500 за то же время</span><span>'+(L.val?trdP(L.spy,1):'—')+'</span></div>'+
+      '<div style="height:6px;background:var(--sur2);border-radius:4px;overflow:hidden;margin:7px 0 4px"><div style="height:100%;width:'+pr+'%;background:'+s[1]+'"></div></div><div style="font-size:12.5px">'+s[0]+' '+s[2]+' · сделок '+L.n+(L.n<L.need?' из '+L.need+', ещё ~'+L.months+' мес.':'')+'</div></div>'; };
+  return stkCard('<div style="font-size:15px;font-weight:800;margin-bottom:6px">🎓 Учебные счета торгуют сами</div>'+row('calm','📊 Спокойный · риск 1%')+(A.agOn?row('aggr','🚀 Агрессивный · риск 2%'):'')); }
+function auPilotHtml(){ var A=AU.st, L=A.log||[], d=function(t){ var x=new Date(t); return ('0'+x.getDate()).slice(-2)+'.'+('0'+(x.getMonth()+1)).slice(-2); };
+  return stkCard('<div style="font-size:15px;font-weight:800">🤖 Автопилот</div><div style="font-size:12.5px;line-height:1.55;margin-top:5px">Спокойная стратегия: <b>'+esc(trdStratName(A.strat))+'</b>.<br>'+(A.sh?'В тени соревнуются '+A.sh.n+' стратегий, закрыто сделок: '+A.sh.closed+'.':'Теневые счета начнут работу после ближайшего ночного расчёта.')+' Замена — не чаще раза в полгода и только если новая лучше и на истории, и на 30+ учебных сделках.<br><span style="color:var(--mut)">Расчёт каждую ночь около 03:00, сообщение в Telegram к 08:00.</span></div>'+
+    (L.length?'<div style="margin-top:7px">'+L.slice(0,AU.all?8:2).map(function(x){ return '<div style="font-size:12.5px;line-height:1.45;padding:6px 0;border-top:1px solid var(--brd)"><span style="color:var(--mut)">'+d(x.at)+'</span> '+esc(x.text)+'</div>'; }).join('')+(L.length>2&&!AU.all?'<a onclick="AU.all=true;stkDraw()" style="font-size:12.5px;color:var(--blue)">Показать ещё</a>':'')+'</div>':'')); }
+function auCapHtml(){ var A=AU.st; if(LG.role!=='owner'||(A.capSet&&!AU.editCap)) return '';
+  return auBox('var(--gold)','💵 Сколько денег на торговлю?','Впишите один раз сумму на брокерском счёте в долларах. От неё считается, сколько штук покупать. Разделю сам: 75% спокойной, 25% агрессивной.<div style="margin-top:8px"><input id="au-cap" inputmode="decimal" placeholder="Например, 2000" value="'+(AU.editCap?A.total:'')+'" style="width:100%;box-sizing:border-box;background:var(--sur2);border:1px solid var(--brd);color:var(--fg);border-radius:10px;padding:11px;font-size:16px"></div>',auBtn('Сохранить','auCapSave()','var(--gold)','#111')); }
+function auInv(){ var A=[]; (TD.watch||[]).filter(function(x){return x.hit;}).forEach(function(x){ A.push(tdRow('🎯','<b>'+esc(x.sym)+'</b>: цена дошла до цели '+stkF(x.target)+'. Откройте свежий разбор перед покупкой.',"stkOpenSym('"+esc(x.sym)+"')")); });
+  if(LG.role==='owner'&&TD.port) TD.port.forEach(function(p){ var h=p.hold||{}; if(h.key==='sell'||h.key==='trim') A.push(tdRow(h.icon||'🟠','<b>'+esc(p.sym)+'</b> — '+esc(h.label||''),"stkView('port')")); }); return A; }
+
+var tdHtml_v45=tdHtml; tdHtml=function(){
+  if(!AU.st){ if(AU.err&&TD.at) return stkCard('<div style="font-size:13px;color:var(--gold)">Автопилот не ответил: '+esc(AU.err)+'. Ниже — обычный список дел.</div>')+tdHtml_v45(); return stkLoading('Собираю план на сегодня…'); }
+  if((TD.busy&&!TD.at)||!TD.tr) return TD.at&&!TD.busy?stkCard('<div style="font-size:13px;color:var(--red)">Не удалось загрузить данные торговли.</div><div style="margin-top:8px">'+stkBtn('🔄 Повторить','TD.at=0;tdLoad();stkDraw()')+'</div>'):stkLoading('Собираю план на сегодня…');
+  TRD.st=TD.tr; var A=AU.st, must=auMine('calm',(TD.tr.my||{}).list||[]).concat(auMine('aggr',(AGS.st&&AGS.st.my||{}).list||[])).sort(function(a,b){ var r=function(x){ return x.indexOf('ПРОДАТЬ:')>=0?0:x.indexOf('ПОСТАВИТЬ СТОП')>=0?1:x.indexOf('ПОДНЯТЬ СТОП')>=0?2:3; }; return r(a)-r(b); }), buys=auBuys('calm').concat(auBuys('aggr')), good=buys.filter(function(b){return b.st==='ok';}), look=buys.filter(function(b){return b.st!=='ok';}), inv=auInv();
+  var sig=TD.tr.sig||{}, stale=!(sig.day>=A.exp), n=must.length+good.length;
+  var h=stkCard('<div style="font-size:18px;font-weight:800;line-height:1.3">'+(n?'Сегодня дел: '+n:'✅ Сегодня ничего делать не нужно')+'</div><div style="font-size:12.5px;color:var(--mut);margin-top:3px">'+new Date().toLocaleDateString('ru-RU',{weekday:'long',day:'numeric',month:'long'})+(TD.busy?' · обновляю…':'')+'</div>'+
+    (stale?'<div style="font-size:13px;color:var(--gold);margin-top:7px">⏳ Цены последнего дня ещё не посчитаны, поэтому покупок не показываю.'+(A.heal?' Пересчитываю, это 5–10 минут.':' Обычно готово к 04:00.')+'</div>':'<div style="font-size:13px;margin-top:7px">'+(sig.market?'🟢 Рынок в росте':'🔴 Рынок ниже 200-дневной средней — обычные покупки не открываем')+(buys.length?'<br>🕒 Когда покупать: <b>'+esc(trBuyWhen('US').text)+'</b>':'')+'</div>'));
+  h+=auCapHtml()+must.join('')+good.map(auBuyHtml).join('');
+  if(look.length){ var show=AU.look?look:look.slice(0,3); h+='<div style="font-size:12.5px;font-weight:800;color:var(--mut);margin:14px 2px 8px">УЧЕБНЫЕ СИГНАЛЫ — ПОСМОТРЕТЬ И ПОУЧИТЬСЯ</div>'+show.map(auBuyHtml).join('')+(look.length>show.length?'<div style="margin-bottom:12px">'+stkBtn('Показать ещё '+(look.length-show.length),'AU.look=true;stkDraw()')+'</div>':''); }
+  h+=auAccHtml();
+  if(inv.length) h+=stkCard('<div style="font-size:15px;font-weight:800;margin-bottom:4px">🏛 Долгосрочные инвестиции</div>'+inv.join(''));
+  var ks=TD.tr.ksig; if(TD.tr.set.krStrat&&ks&&(ks.list||[]).length&&trDoneDay('KR')-ks.day<=4) h+=stkCard(tdRow('🇰🇷','Корея: учебных сигналов '+ks.list.length+' — покупка '+esc(trBuyWhen('KR').text)+'.',"stkView('trade');TRD.mkt='KR';trdSub('sig')"));
+  h+=auPilotHtml();
+  h+='<div style="display:flex;gap:8px;margin-bottom:8px;flex-wrap:wrap">'+stkBtn('🔄 Обновить','TD.at=0;tdLoad();stkDraw()')+(LG.role==='owner'&&A.capSet?stkBtn('💵 Капитал $'+Math.round(A.total).toLocaleString('ru-RU'),'AU.editCap=true;stkDraw();document.getElementById(\'stk-body\').scrollTop=0'):'')+'</div><div style="font-size:11.5px;color:var(--mut);margin-bottom:12px">Приложение подсказывает и считает, покупку у брокера делаете вы. Прошлое не гарантирует будущего.</div>';
+  return h; };
 function weekKeyNow(){ var d=new Date(); return d.getFullYear()+'-W'+String(isoWeekNum(d)).padStart(2,'0'); }
 function openCyclesView(){
   var view=projected(LG.base, LG.queue); var key=weekKeyNow();
