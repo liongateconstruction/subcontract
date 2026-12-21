@@ -3,21 +3,27 @@
 //  Один и тот же код работает на сервере (сигналы каждый день) и в телефоне (проверка на истории).
 //  Только закрытия дня (без внутридневных максимумов/минимумов): стоп проверяется по закрытию.
 // ======================================================================
-export var TR_UNIVERSE = ['AAPL','MSFT','NVDA','AMZN','GOOGL','META','TSLA','AVGO','JPM','V','MA','UNH','LLY','JNJ','XOM','CVX','PG','HD','COST','WMT','KO','PEP','MRK','ABBV','ORCL','CRM','ADBE','AMD','NFLX','CSCO','QCOM','TXN','AMAT','LRCX','KLAC','MU','NOW','INTU','IBM','ACN','TMO','DHR','ABT','ISRG','SYK','BSX','AMGN','GILD','VRTX','REGN','CAT','DE','HON','GE','ETN','LMT','RTX','UNP','NKE','SBUX','MCD','LOW','TJX','BKNG','UBER','PANW','CRWD','ANET','SNPS','CDNS','FTNT','PLTR','MELI','GS','MS','BAC','WFC','SCHW','BLK','SPGI','MCO','AXP','PGR','CB','LIN','SHW','NEE','AMT','PLD','EQIX','CMG','ORLY','AZO','ROST','DECK','TT','PH','CTAS','MSI','APH','KKR','VRT','AXON','FICO','HWM','CEG','GWW','URI','ODFL','CPRT'];
+export var TR_UNIVERSE = ['AAPL','MSFT','NVDA','AMZN','GOOGL','META','TSLA','AVGO','JPM','V','MA','UNH','LLY','JNJ','XOM','CVX','PG','HD','COST','WMT','KO','PEP','MRK','ABBV','ORCL','CRM','ADBE','AMD','NFLX','CSCO','QCOM','TXN','AMAT','LRCX','KLAC','MU','NOW','INTU','IBM','ACN','TMO','DHR','ABT','ISRG','SYK','BSX','AMGN','GILD','VRTX','REGN','CAT','DE','HON','GE','ETN','LMT','RTX','UNP','NKE','SBUX','MCD','LOW','TJX','BKNG','UBER','PANW','CRWD','ANET','SNPS','CDNS','FTNT','PLTR','MELI','GS','MS','BAC','WFC','SCHW','BLK','SPGI','MCO','AXP','PGR','CB','LIN','SHW','NEE','AMT','PLD','EQIX','CMG','ORLY','AZO','ROST','DECK','TT','PH','CTAS','MSI','APH','KKR','VRT','AXON','FICO','HWM','CEG','GWW','URI','ODFL','CPRT','TSM','ASML','SAP','ARM','INFY','SONY','TM','BABA','PDD','JD','SE','CPNG','MUFG','HDB','HSBC','SAN','NU','KSPI','NVO','AZN','NVS','SHEL','TTE','UL','BHP','RIO','SHOP','TD','GLD','TLT','IEF','XLU','XLP','SH'];
+// 4.1: зарубежные компании на биржах США (ADR), защитные фонды, Корея
+export var TR_ADR = {'TSM':'TW','ASML':'NL','SAP':'DE','ARM':'GB','INFY':'IN','SONY':'JP','TM':'JP','BABA':'CN','PDD':'CN','JD':'CN','SE':'SG','CPNG':'KR','MUFG':'JP','HDB':'IN','HSBC':'GB','SAN':'ES','NU':'BR','KSPI':'KZ','NVO':'DK','AZN':'GB','NVS':'CH','SHEL':'GB','TTE':'FR','UL':'GB','BHP':'AU','RIO':'GB','SHOP':'CA','TD':'CA'};
+export var TR_DEF = ['GLD','TLT','IEF','XLU','XLP','SH'];
+export function trIsDef(sym) { return TR_DEF.indexOf(sym) >= 0; }
+export function trCountry(sym) { return /^\d{6}$/.test(sym) ? 'KR' : (TR_ADR[sym] || 'US'); }
+export var TR_CTRY_MAX = 2;
+export var TR_KR = ['005930','000660','373220','207940','005380','000270','068270','005490','035420','035720','051910','006400','105560','055550','086790','316140','012330','028260','066570','096770','017670','030200','033780','015760','329180','012450','010140','034020','259960','352820','032830','000810','086280','090430','042700','196170','247540','086520','003490','009150','018260','036570','323410','042660','009540','010130','097950','271560','003230','267260','010120','064350','047810','079550','000100','021240','277810','058470','214150','278470'];
+export var TR_KR_MARKET = '069500';
 export var TR_MARKET = 'SPY';
-export var TR_SECTOR = {'AAPL':'Технологии','MSFT':'Технологии','NVDA':'Технологии','AVGO':'Технологии','ORCL':'Технологии','CRM':'Технологии','ADBE':'Технологии','AMD':'Технологии','CSCO':'Технологии','QCOM':'Технологии','TXN':'Технологии','AMAT':'Технологии','LRCX':'Технологии','KLAC':'Технологии','MU':'Технологии','NOW':'Технологии','INTU':'Технологии','IBM':'Технологии','ACN':'Технологии','PANW':'Технологии','CRWD':'Технологии','ANET':'Технологии','SNPS':'Технологии','CDNS':'Технологии','FTNT':'Технологии','PLTR':'Технологии','MSI':'Технологии','APH':'Технологии','FICO':'Технологии','GOOGL':'Связь и интернет','META':'Связь и интернет','NFLX':'Связь и интернет','AMZN':'Потребительский','TSLA':'Потребительский','HD':'Потребительский','NKE':'Потребительский','SBUX':'Потребительский','MCD':'Потребительский','LOW':'Потребительский','TJX':'Потребительский','BKNG':'Потребительский','UBER':'Потребительский','MELI':'Потребительский','CMG':'Потребительский','ORLY':'Потребительский','AZO':'Потребительский','ROST':'Потребительский','DECK':'Потребительский','PG':'Повседневные товары','COST':'Повседневные товары','WMT':'Повседневные товары','KO':'Повседневные товары','PEP':'Повседневные товары','JPM':'Финансы','V':'Финансы','MA':'Финансы','GS':'Финансы','MS':'Финансы','BAC':'Финансы','WFC':'Финансы','SCHW':'Финансы','BLK':'Финансы','SPGI':'Финансы','MCO':'Финансы','AXP':'Финансы','PGR':'Финансы','CB':'Финансы','KKR':'Финансы','UNH':'Здравоохранение','LLY':'Здравоохранение','JNJ':'Здравоохранение','MRK':'Здравоохранение','ABBV':'Здравоохранение','TMO':'Здравоохранение','DHR':'Здравоохранение','ABT':'Здравоохранение','ISRG':'Здравоохранение','SYK':'Здравоохранение','BSX':'Здравоохранение','AMGN':'Здравоохранение','GILD':'Здравоохранение','VRTX':'Здравоохранение','REGN':'Здравоохранение','XOM':'Энергетика','CVX':'Энергетика','CAT':'Промышленность','DE':'Промышленность','HON':'Промышленность','GE':'Промышленность','ETN':'Промышленность','LMT':'Промышленность','RTX':'Промышленность','UNP':'Промышленность','TT':'Промышленность','PH':'Промышленность','CTAS':'Промышленность','VRT':'Промышленность','AXON':'Промышленность','HWM':'Промышленность','GWW':'Промышленность','URI':'Промышленность','ODFL':'Промышленность','CPRT':'Промышленность','LIN':'Материалы','SHW':'Материалы','NEE':'Коммунальные','CEG':'Коммунальные','AMT':'Недвижимость','PLD':'Недвижимость','EQIX':'Недвижимость'};
+export var TR_SECTOR = {'AAPL':'Технологии','MSFT':'Технологии','NVDA':'Технологии','AVGO':'Технологии','ORCL':'Технологии','CRM':'Технологии','ADBE':'Технологии','AMD':'Технологии','CSCO':'Технологии','QCOM':'Технологии','TXN':'Технологии','AMAT':'Технологии','LRCX':'Технологии','KLAC':'Технологии','MU':'Технологии','NOW':'Технологии','INTU':'Технологии','IBM':'Технологии','ACN':'Технологии','PANW':'Технологии','CRWD':'Технологии','ANET':'Технологии','SNPS':'Технологии','CDNS':'Технологии','FTNT':'Технологии','PLTR':'Технологии','MSI':'Технологии','APH':'Технологии','FICO':'Технологии','GOOGL':'Связь и интернет','META':'Связь и интернет','NFLX':'Связь и интернет','AMZN':'Потребительский','TSLA':'Потребительский','HD':'Потребительский','NKE':'Потребительский','SBUX':'Потребительский','MCD':'Потребительский','LOW':'Потребительский','TJX':'Потребительский','BKNG':'Потребительский','UBER':'Потребительский','MELI':'Потребительский','CMG':'Потребительский','ORLY':'Потребительский','AZO':'Потребительский','ROST':'Потребительский','DECK':'Потребительский','PG':'Повседневные товары','COST':'Повседневные товары','WMT':'Повседневные товары','KO':'Повседневные товары','PEP':'Повседневные товары','JPM':'Финансы','V':'Финансы','MA':'Финансы','GS':'Финансы','MS':'Финансы','BAC':'Финансы','WFC':'Финансы','SCHW':'Финансы','BLK':'Финансы','SPGI':'Финансы','MCO':'Финансы','AXP':'Финансы','PGR':'Финансы','CB':'Финансы','KKR':'Финансы','UNH':'Здравоохранение','LLY':'Здравоохранение','JNJ':'Здравоохранение','MRK':'Здравоохранение','ABBV':'Здравоохранение','TMO':'Здравоохранение','DHR':'Здравоохранение','ABT':'Здравоохранение','ISRG':'Здравоохранение','SYK':'Здравоохранение','BSX':'Здравоохранение','AMGN':'Здравоохранение','GILD':'Здравоохранение','VRTX':'Здравоохранение','REGN':'Здравоохранение','XOM':'Энергетика','CVX':'Энергетика','CAT':'Промышленность','DE':'Промышленность','HON':'Промышленность','GE':'Промышленность','ETN':'Промышленность','LMT':'Промышленность','RTX':'Промышленность','UNP':'Промышленность','TT':'Промышленность','PH':'Промышленность','CTAS':'Промышленность','VRT':'Промышленность','AXON':'Промышленность','HWM':'Промышленность','GWW':'Промышленность','URI':'Промышленность','ODFL':'Промышленность','CPRT':'Промышленность','LIN':'Материалы','SHW':'Материалы','NEE':'Коммунальные','CEG':'Коммунальные','AMT':'Недвижимость','PLD':'Недвижимость','EQIX':'Недвижимость','TSM':'Технологии','ASML':'Технологии','SAP':'Технологии','ARM':'Технологии','INFY':'Технологии','SONY':'Потребительский','TM':'Потребительский','BABA':'Потребительский','PDD':'Потребительский','JD':'Потребительский','SE':'Потребительский','CPNG':'Потребительский','MUFG':'Финансы','HDB':'Финансы','HSBC':'Финансы','SAN':'Финансы','NU':'Финансы','KSPI':'Финансы','NVO':'Здравоохранение','AZN':'Здравоохранение','NVS':'Здравоохранение','SHEL':'Энергетика','TTE':'Энергетика','UL':'Повседневные товары','BHP':'Материалы','RIO':'Материалы','SHOP':'Технологии','TD':'Финансы','GLD':'Защитные активы','TLT':'Защитные активы','IEF':'Защитные активы','XLU':'Защитные активы','XLP':'Защитные активы','SH':'Защитные активы','005930':'Технологии','000660':'Технологии','373220':'Промышленность','207940':'Здравоохранение','005380':'Потребительский','000270':'Потребительский','068270':'Здравоохранение','005490':'Материалы','035420':'Связь и интернет','035720':'Связь и интернет','051910':'Материалы','006400':'Промышленность','105560':'Финансы','055550':'Финансы','086790':'Финансы','316140':'Финансы','012330':'Потребительский','028260':'Промышленность','066570':'Потребительский','096770':'Энергетика','017670':'Связь и интернет','030200':'Связь и интернет','033780':'Повседневные товары','015760':'Коммунальные','329180':'Промышленность','012450':'Промышленность','010140':'Промышленность','034020':'Промышленность','259960':'Связь и интернет','352820':'Связь и интернет','032830':'Финансы','000810':'Финансы','086280':'Промышленность','090430':'Повседневные товары','042700':'Технологии','196170':'Здравоохранение','247540':'Промышленность','086520':'Промышленность','003490':'Промышленность','009150':'Технологии','018260':'Технологии','036570':'Связь и интернет','323410':'Финансы','042660':'Промышленность','009540':'Промышленность','010130':'Материалы','097950':'Повседневные товары','271560':'Повседневные товары','003230':'Повседневные товары','267260':'Промышленность','010120':'Промышленность','064350':'Промышленность','047810':'Промышленность','079550':'Промышленность','000100':'Здравоохранение','021240':'Потребительский','277810':'Технологии','058470':'Технологии','214150':'Здравоохранение','278470':'Повседневные товары'};
 export function trSec(sym) { return TR_SECTOR[sym] || 'Другое'; }
 export var TR_SEC_MAX = 2;
 
 
 // ---------- стратегии: немного параметров, чтобы не «подгонять» под историю ----------
 export var TR_STRATS = [
-  { id: 'pb3', kind: 'pullback', name: 'Откат в тренде', band: 0.03, trail: 5.0, hold: 126, desc: 'Покупка сильной растущей акции, когда она откатилась к 50-дневной средней и развернулась вверх.' },
-  { id: 'pb5', kind: 'pullback', name: 'Откат в тренде (широкий)', band: 0.05, trail: 6.5, hold: 126, desc: 'То же, но допускается более глубокий откат и более свободный стоп.' },
-  { id: 'bo50', kind: 'breakout', name: 'Пробой максимума 50 дней', look: 50, trail: 5.0, hold: 126, desc: 'Покупка, когда растущая акция закрылась выше максимума за 50 дней.' },
-  { id: 'bo100', kind: 'breakout', name: 'Пробой максимума 100 дней', look: 100, trail: 6.5, hold: 126, desc: 'Покупка на пробое максимума за 100 дней — реже, но сильнее движения.' },
-  { id: 'mom5', kind: 'momentum', name: 'Импульс: 5 лидеров', top: 5, keep: 12, look: 126, hold: 126, desc: 'Раз в месяц держим 5 самых сильных за полгода растущих акций; выпавших из топ-12 продаём.' },
-  { id: 'mom8', kind: 'momentum', name: 'Импульс: 8 лидеров', top: 8, keep: 16, look: 126, hold: 126, desc: 'То же на 8 акций — ровнее, но медленнее.' }
+  { id: 'pb20', kind: 'pullback', ma: 20, name: 'Неглубокий откат к 20-дневной', band: 0.02, trail: 4.5, hold: 126, desc: 'Сильная растущая акция коротко откатилась к 20-дневной средней и развернулась вверх. Сделки чаще, стоп ближе.' },
+  { id: 'pb3', kind: 'pullback', ma: 50, name: 'Откат к 50-дневной', band: 0.03, trail: 5.0, hold: 126, desc: 'Растущая акция откатилась к 50-дневной средней (там её часто покупают фонды) и два дня подряд закрылась выше.' },
+  { id: 'pb5', kind: 'pullback', ma: 50, name: 'Глубокий откат', band: 0.05, trail: 6.5, hold: 126, desc: 'То же, но допускается более глубокий откат и более свободный стоп — меньше ложных выбиваний.' },
+  { id: 'rev', kind: 'reversal', name: 'Разворот после перепроданности', trail: 4.0, hold: 42, desc: 'В растущем тренде акция 3+ дня резко падала, затем закрылась выше — покупка на развороте. Сделки короче: обычно 1–6 недель.' }
 ];
 export function trStrat(id) { for (var i = 0; i < TR_STRATS.length; i++) if (TR_STRATS[i].id === id) return TR_STRATS[i]; return null; }
 
@@ -28,14 +34,14 @@ export function trSma(c, n) { var o = new Array(c.length).fill(null), s = 0, k =
 export function trMove(c, n) { n = n || 20; var o = new Array(c.length).fill(null), q = [], s = 0;
   for (var i = 1; i < c.length; i++) { if (c[i] == null || c[i - 1] == null) { q = []; s = 0; continue; } var d = Math.abs(c[i] - c[i - 1]); q.push(d); s += d; if (q.length > n) s -= q.shift(); if (q.length === n) o[i] = s / n; } return o; }
 export function trPrep(c) {
-  var s50 = trSma(c, 50), s200 = trSma(c, 200), mv = trMove(c, 20), hi50 = new Array(c.length).fill(null), hi100 = new Array(c.length).fill(null), lo10 = new Array(c.length).fill(null), r126 = new Array(c.length).fill(null);
+  var s20 = trSma(c, 20), s50 = trSma(c, 50), s200 = trSma(c, 200), mv = trMove(c, 20), hi50 = new Array(c.length).fill(null), hi100 = new Array(c.length).fill(null), lo10 = new Array(c.length).fill(null), r126 = new Array(c.length).fill(null);
   for (var i = 0; i < c.length; i++) {
     if (i >= 50) { var m = -1e18, ok = true; for (var j = i - 50; j < i; j++) { if (c[j] == null) { ok = false; break; } if (c[j] > m) m = c[j]; } if (ok) hi50[i] = m; }
     if (i >= 100) { var m2 = -1e18, ok2 = true; for (var j2 = i - 100; j2 < i; j2++) { if (c[j2] == null) { ok2 = false; break; } if (c[j2] > m2) m2 = c[j2]; } if (ok2) hi100[i] = m2; }
     if (i >= 9) { var l = 1e18, ok3 = true; for (var j3 = i - 9; j3 <= i; j3++) { if (c[j3] == null) { ok3 = false; break; } if (c[j3] < l) l = c[j3]; } if (ok3) lo10[i] = l; }
     if (i >= 126 && c[i] != null && c[i - 126] != null && c[i - 126] > 0) r126[i] = c[i] / c[i - 126] - 1;
   }
-  return { c: c, s50: s50, s200: s200, mv: mv, hi50: hi50, hi100: hi100, lo10: lo10, r126: r126 };
+  return { c: c, s20: s20, s50: s50, s200: s200, mv: mv, hi50: hi50, hi100: hi100, lo10: lo10, r126: r126 };
 }
 // растущий тренд: цена выше 200-дневной, 50-дневная выше 200-дневной, 200-дневная растёт месяц
 export function trTrend(P, i) { var c = P.c[i]; return c != null && P.s200[i] != null && P.s50[i] != null && i >= 20 && P.s200[i - 20] != null && c > P.s200[i] && P.s50[i] > P.s200[i] && P.s200[i] > P.s200[i - 20]; }
@@ -46,9 +52,17 @@ export function trEntry(S, P, i) {
   var c = P.c[i], v = P.mv[i]; if (c == null || v == null || !trTrend(P, i)) return null;
   var stop = null, why = [];
   if (S.kind === 'pullback') {
-    var touch = false; for (var j = Math.max(0, i - 5); j < i; j++) if (P.c[j] != null && P.s50[j] != null && P.c[j] <= P.s50[j] * (1 + S.band)) touch = true;
-    if (!touch || !(c > P.s50[i]) || !(P.c[i - 1] != null && c > P.c[i - 1]) || !(P.c[i - 2] != null && c > P.c[i - 2])) return null;
-    stop = Math.min((P.lo10[i] || c) - 0.5 * v, c - 1.5 * v); why.push('акция в растущем тренде', 'цена откатилась к 50-дневной средней', 'два дня подряд закрытие выше — разворот вверх');
+    var MA = S.ma === 20 ? P.s20 : P.s50; if (!MA || MA[i] == null) return null;
+    if (S.ma === 20 && !(P.s20[i] > P.s50[i])) return null; // неглубокий откат — только в сильном тренде
+    var touch = false; for (var j = Math.max(0, i - 5); j < i; j++) if (P.c[j] != null && MA[j] != null && P.c[j] <= MA[j] * (1 + S.band)) touch = true;
+    if (!touch || !(c > MA[i]) || !(P.c[i - 1] != null && c > P.c[i - 1]) || !(P.c[i - 2] != null && c > P.c[i - 2])) return null;
+    stop = Math.min((P.lo10[i] || c) - 0.5 * v, c - 1.5 * v); why.push('акция в растущем тренде', 'цена откатилась к ' + (S.ma === 20 ? '20' : '50') + '-дневной средней', 'два дня подряд закрытие выше — разворот вверх');
+  } else if (S.kind === 'reversal') {
+    if (P.c[i - 4] == null) return null;
+    var dn = P.c[i - 1] < P.c[i - 2] && P.c[i - 2] < P.c[i - 3] && P.c[i - 3] < P.c[i - 4], drop = P.c[i - 4] - P.c[i - 1];
+    if (!dn || !(drop >= 2.5 * v) || !(c > P.c[i - 1] + 0.3 * v)) return null;
+    var lo = Math.min(P.c[i - 1], P.c[i - 2]); stop = Math.min(lo - 0.7 * v, c - 1.5 * v);
+    why.push('акция в растущем тренде', '3 дня подряд падение на ' + Math.round(drop / P.c[i - 4] * 100) + '% — перепроданность', 'сегодня закрытие заметно выше — разворот');
   } else if (S.kind === 'breakout') {
     var hh = S.look === 100 ? P.hi100[i] : P.hi50[i]; if (hh == null || !(c > hh)) return null;
     stop = c - 3.5 * v; why.push('акция в растущем тренде', 'закрытие выше максимума за ' + S.look + ' дней');
@@ -57,6 +71,8 @@ export function trEntry(S, P, i) {
   return { price: c, stop: stop, risk: (c - stop) / c, move: v, why: why, str: P.r126[i] };
 }
 
+// режим падающего рынка: только защитные фонды или акции заметно сильнее рынка за полгода
+export function trBearOk(U, t, i) { var x = U.t[t], P = x.P; if (trIsDef(x.sym)) return true; var r = P.r126[i], m = U.m.r126 ? U.m.r126[i] : null; return r != null && m != null && r - m >= 0.10; }
 // ---------- проверка на истории ----------
 // U = { days:[номер дня], m: prep(SPY), t:[{sym, P}] } — все ряды выровнены по дням рынка
 export function trBacktest(U, S, o) {
@@ -71,7 +87,7 @@ export function trBacktest(U, S, o) {
       if (trailK) p.stop = Math.max(p.stop, p.hi - trailK * mv);
       var why = c <= p.stop ? (p.stop > p.entry ? 'trail' : 'stop') : (i - p.i0 >= (S.hold || 126) ? 'time' : null);
       if (S.kind === 'momentum' && !why && p.forceExit) why = 'rotate';
-      if (why) { var px = c * (1 - cost); cash += p.qty * px; trades.push({ sym: U.t[p.t].sym, d0: U.days[p.i0], d1: U.days[i], entry: p.entry, exit: px, ret: px / p.entry - 1, days: i - p.i0, why: why }); pos.splice(k, 1); }
+      if (why) { var px = c * (1 - cost); cash += p.qty * px; trades.push({ sym: U.t[p.t].sym, d0: U.days[p.i0], d1: U.days[i], entry: p.entry, exit: px, ret: px / p.entry - 1, days: i - p.i0, why: why, bear: !!p.bear }); pos.splice(k, 1); }
     }
     // 2) входы, найденные вчера, — по закрытию сегодня
     var eqNow = cash; for (var q = 0; q < pos.length; q++) { var cc = U.t[pos[q].t].P.c[i]; eqNow += pos[q].qty * (cc != null ? cc : pos[q].last); if (cc != null) pos[q].last = cc; }
@@ -79,10 +95,12 @@ export function trBacktest(U, S, o) {
       var sg = pend[e], P2 = U.t[sg.t].P, c2 = P2.c[i]; if (c2 == null) continue;
       if (pos.some(function (x) { return x.t === sg.t; })) continue;
       var sc = trSec(U.t[sg.t].sym); if (o.secMax !== 0 && pos.filter(function (x) { return trSec(U.t[x.t].sym) === sc; }).length >= (o.secMax || TR_SEC_MAX)) continue;
+      var cy = trCountry(U.t[sg.t].sym); if (cy !== 'US' && cy !== 'KR' && pos.filter(function (x) { return trCountry(U.t[x.t].sym) === cy; }).length >= TR_CTRY_MAX) continue;
+      if (sg.bear && pos.length >= 3) continue;
       var entry = c2 * (1 + cost), dist = sg.dist != null ? sg.dist * c2 : null, stop = dist != null ? c2 - dist : 0;
-      var qty = S.kind === 'momentum' ? eqNow / (S.top || 5) / entry : Math.min(risk * eqNow / Math.max(dist, c2 * 0.01), posCap * eqNow / entry);
+      var qty = S.kind === 'momentum' ? eqNow / (S.top || 5) / entry : Math.min(risk * (sg.rm || 1) * eqNow / Math.max(dist, c2 * 0.01), posCap * eqNow / entry);
       qty = Math.min(qty, cash / entry); if (!(qty * entry > 50)) continue;
-      cash -= qty * entry; pos.push({ t: sg.t, qty: qty, entry: entry, stop: stop, hi: c2, i0: i, mv: P2.mv[i] || 0, last: c2 });
+      cash -= qty * entry; pos.push({ t: sg.t, qty: qty, entry: entry, stop: stop, hi: c2, i0: i, mv: P2.mv[i] || 0, last: c2, bear: !!sg.bear });
     }
     pend = [];
     // 3) оценка счёта
@@ -98,8 +116,9 @@ export function trBacktest(U, S, o) {
         pos.forEach(function (p) { if (!keep[p.t] || !mOk) p.forceExit = true; });
         if (mOk) rank.slice(0, S.top).forEach(function (x) { if (!pos.some(function (p) { return p.t === x.t; })) { var P4 = U.t[x.t].P; pend.push({ t: x.t, dist: P4.mv[i] ? 3 * P4.mv[i] / P4.c[i] : 0.15, str: x.r }); } });
       }
-    } else if (mOk && pos.length < maxPos) {
-      for (var t2 = 0; t2 < U.t.length; t2++) { if (pos.some(function (p) { return p.t === t2; })) continue; var en = trEntry(S, U.t[t2].P, i); if (en) pend.push({ t: t2, dist: (en.price - en.stop) / en.price, str: en.str || 0 }); }
+    } else if ((mOk || o.bear) && pos.length < maxPos) {
+      for (var t2 = 0; t2 < U.t.length; t2++) { if (pos.some(function (p) { return p.t === t2; })) continue; if (!mOk && !trBearOk(U, t2, i)) continue; if (mOk && o.noDef && trIsDef(U.t[t2].sym)) continue;
+        var en = trEntry(S, U.t[t2].P, i); if (en) pend.push({ t: t2, dist: (en.price - en.stop) / en.price, str: en.str || 0, bear: !mOk, rm: mOk ? 1 : 0.5 }); }
       pend.sort(function (a, b) { return b.str - a.str; });
     }
   }
@@ -123,11 +142,11 @@ export function trAlign(R, mkt) {
   mkt = mkt || TR_MARKET; var M = R[mkt]; if (!M || M.length < 260) return null;
   var days = M.map(function (x) { return x[0]; }), idx = {}; days.forEach(function (d, i) { idx[d] = i; });
   var mk = function (arr) { var c = new Array(days.length).fill(null); (arr || []).forEach(function (x) { var i = idx[x[0]]; if (i != null) c[i] = x[1]; }); return c; };
-  var t = []; Object.keys(R).forEach(function (s) { if (s === mkt) return; var c = mk(R[s]); if (c.filter(function (x) { return x != null; }).length >= 260) t.push({ sym: s, P: trPrep(c) }); });
+  var t = []; Object.keys(R).forEach(function (s) { if (s === mkt || s.charAt(0) === '^') return; var c = mk(R[s]); if (c.filter(function (x) { return x != null; }).length >= 260) t.push({ sym: s, P: trPrep(c) }); });
   return { days: days, m: trPrep(mk(M)), t: t };
 }
 // подбор: первые 60% истории — «обучение», последние 40% — честная проверка
-export function trSelect(U) {
+export function trSelect(U, o2) { o2 = o2 || {};
   var N = U.days.length, split = Math.floor(220 + (N - 220) * 0.6), out = [];
   var mc = U.m.c, spy = []; var s0 = 220; for (var i = s0; i < N; i++) spy.push(mc[i] != null ? mc[i] : spy[spy.length - 1]);
   var base = { all: trStats(spy, [], 0, spy.length - 1), train: trStats(spy, [], 0, split - s0), test: trStats(spy, [], split - s0, spy.length - 1) };
@@ -138,13 +157,16 @@ export function trSelect(U) {
   });
   var ok = out.filter(function (r) { return r.test && r.test.n >= 8 && r.train && r.train.n >= 8; });
   ok.sort(function (a, b) { return (b.test.mar + 0.5 * b.train.mar) - (a.test.mar + 0.5 * a.train.mar); });
-  var best = ok[0] || null;
-  return { at: Date.now(), from: U.days[s0], to: U.days[N - 1], split: U.days[split], n: U.t.length, base: base,
+  var best = ok[0] || null, bear = null;
+  if (best && !o2.noBear) { var Sb = trStrat(best.id), b2 = trBacktest(U, Sb, { start: s0, bear: true }), sp2 = split - b2.start, dd2 = U.days.slice(b2.start);
+    var bt2 = trStats(b2.eq, b2.trades, sp2, b2.eq.length - 1, dd2), tr2 = trStats(b2.eq, b2.trades, 0, sp2, dd2), a2 = trStats(b2.eq, b2.trades, 0, b2.eq.length - 1, dd2);
+    bear = { id: best.id, all: a2, train: tr2, test: bt2, better: !!(bt2 && best.test && bt2.mar >= best.test.mar && bt2.dd <= best.test.dd + 0.02), n: b2.trades.filter(function (t) { return t.bear; }).length }; }
+  return { bear: bear, at: Date.now(), from: U.days[s0], to: U.days[N - 1], split: U.days[split], n: U.t.length, base: base,
     spyCurve: spy.filter(function (_, k) { return k % 5 === 0; }).map(function (x) { return Math.round(x / spy[0] * 10000); }),
     res: out, best: best ? best.id : null, beats: !!(best && base.test && best.test.mar > base.test.mar) };
 }
 // ---------- сигналы на последний день ----------
-export function trSignalsNow(U, S) {
+export function trSignalsNow(U, S, o) {
   var i = U.days.length - 1, mOk = trMarketOk(U.m, i), out = [];
   if (S.kind === 'momentum') {
     var rank = []; U.t.forEach(function (x) { if (trTrend(x.P, i) && x.P.r126[i] != null) rank.push({ x: x, r: x.P.r126[i] }); });
@@ -152,10 +174,13 @@ export function trSignalsNow(U, S) {
     rank.slice(0, S.top).forEach(function (q, k) { var P = q.x.P, c = P.c[i], v = P.mv[i] || c * 0.02; out.push({ sym: q.x.sym, sec: trSec(q.x.sym), price: c, stop: c - 3 * v, risk: 3 * v / c, rank: k + 1, str: q.r, why: ['в растущем тренде', 'рост за полгода ' + Math.round(q.r * 100) + '% — место ' + (k + 1) + ' среди ' + U.t.length + ' акций'], chart: trChart(P, i) }); });
     return { day: U.days[i], market: mOk, list: mOk ? out : [], keep: rank.slice(0, S.keep).map(function (q) { return q.x.sym; }) };
   }
-  U.t.forEach(function (x) { var en = trEntry(S, x.P, i); if (en) out.push({ sym: x.sym, sec: trSec(x.sym), price: en.price, stop: en.stop, risk: en.risk, str: en.str, why: en.why, chart: trChart(x.P, i) }); });
+  var bear = !mOk && !!(o && o.bear), skipped = 0;
+  U.t.forEach(function (x, k) { var en = trEntry(S, x.P, i); if (!en) return; if (!mOk && !(bear && trBearOk(U, k, i))) { skipped++; return; }
+    var w = en.why.slice(); if (!mOk) w.push(trIsDef(x.sym) ? 'защитный актив — часто растёт, когда акции падают' : 'акция сильнее рынка за полгода на ' + Math.round((x.P.r126[i] - U.m.r126[i]) * 100) + '%');
+    out.push({ sym: x.sym, sec: trSec(x.sym), cy: trCountry(x.sym), def: trIsDef(x.sym), bear: !mOk, rm: mOk ? 1 : 0.5, price: en.price, stop: en.stop, risk: en.risk, str: en.str, why: w, chart: trChart(x.P, i) }); });
   out.sort(function (a, b) { return (b.str || 0) - (a.str || 0); });
-  var cnt = {}; out = out.filter(function (x) { cnt[x.sec] = (cnt[x.sec] || 0) + 1; return cnt[x.sec] <= TR_SEC_MAX; });
-  return { day: U.days[i], market: mOk, list: mOk ? out.slice(0, 8) : [], skipped: mOk ? 0 : out.length };
+  var cnt = {}, cc = {}; out = out.filter(function (x) { cnt[x.sec] = (cnt[x.sec] || 0) + 1; if (x.cy !== 'US' && x.cy !== 'KR') { cc[x.cy] = (cc[x.cy] || 0) + 1; if (cc[x.cy] > TR_CTRY_MAX) return false; } return cnt[x.sec] <= TR_SEC_MAX; });
+  return { day: U.days[i], market: mOk, bear: bear, list: (mOk || bear) ? out.slice(0, bear ? 3 : 8) : [], skipped: skipped };
 }
 export function trChart(P, i) { var a = Math.max(0, i - 119), r = function (x) { return x == null ? null : Math.round(x * 100) / 100; };
   return { c: P.c.slice(a, i + 1).map(r), s50: P.s50.slice(a, i + 1).map(r), s200: P.s200.slice(a, i + 1).map(r) }; }
@@ -167,4 +192,20 @@ export function trManage(pos, P, i, S, mOkKeepSyms) {
   pos.last = c; pos.days = (pos.days || 0) + 1;
   pos.exit = c <= pos.stop ? (pos.stop > pos.entry ? 'trail' : 'stop') : (pos.days >= ((S && S.hold) || 126) ? 'time' : (mOkKeepSyms && mOkKeepSyms.indexOf(pos.sym) < 0 ? 'rotate' : null));
   return pos;
+}
+
+// ---------- IPO: первый откат после размещения (своя история короче года — без 200-дневной) ----------
+export function trIpoSetup(c, ipoDays) {
+  var n = c.length, i = n - 1; if (n < 20) return { ok: false, why: 'меньше 20 торговых дней после IPO — ждём, пока цена «успокоится»' };
+  if (ipoDays != null && ipoDays >= 150 && ipoDays <= 200) return { ok: false, why: 'окно разблокировки акций инсайдеров (~180 дней после IPO) — не покупаем' };
+  var mv = trMove(c, Math.min(20, n - 2)), v = mv[i] || c[i] * 0.03, hh = Math.max.apply(null, c), hiAt = c.lastIndexOf(hh), first = c[0];
+  var dd = 1 - c[i] / hh, lo = Math.min.apply(null, c.slice(Math.max(hiAt, i - 10), i + 1));
+  if (!(hh > first * 1.05)) return { ok: false, why: 'после IPO цена не показала роста — силы нет' };
+  if (c[i] < first) return { ok: false, why: 'цена ниже первого дня торгов — слабость' };
+  if (dd < 0.08) return { ok: false, why: 'отката от максимума ещё не было (' + Math.round(dd * 100) + '%) — ждём' };
+  if (dd > 0.35) return { ok: false, why: 'откат слишком глубокий (' + Math.round(dd * 100) + '%) — это уже не откат, а падение' };
+  if (!(c[i] > c[i - 1] && c[i] > c[i - 2])) return { ok: false, why: 'откат идёт, разворота вверх пока нет' };
+  var stop = Math.max(lo - 0.5 * v, c[i] * 0.88); if (stop >= c[i]) return { ok: false, why: 'нет места для стопа' };
+  return { ok: true, price: c[i], stop: stop, risk: (c[i] - stop) / c[i], move: v, why: ['после IPO цена выросла на ' + Math.round((hh / first - 1) * 100) + '%', 'откат на ' + Math.round(dd * 100) + '% от максимума', 'два дня подряд закрытие выше — разворот'],
+    chart: { c: c.slice(-120).map(function (x) { return Math.round(x * 100) / 100; }), s50: [], s200: [] } };
 }
