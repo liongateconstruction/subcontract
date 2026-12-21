@@ -3951,10 +3951,24 @@ var TR_SEC_MAX = 2;
 
 // ---------- стратегии: немного параметров, чтобы не «подгонять» под историю ----------
 var TR_STRATS = [
-  { id: 'pb20', kind: 'pullback', ma: 20, name: 'Неглубокий откат к 20-дневной', band: 0.02, trail: 4.5, hold: 126, desc: 'Сильная растущая акция коротко откатилась к 20-дневной средней и развернулась вверх. Сделки чаще, стоп ближе.' },
-  { id: 'pb3', kind: 'pullback', ma: 50, name: 'Откат к 50-дневной', band: 0.03, trail: 5.0, hold: 126, desc: 'Растущая акция откатилась к 50-дневной средней (там её часто покупают фонды) и два дня подряд закрылась выше.' },
-  { id: 'pb5', kind: 'pullback', ma: 50, name: 'Глубокий откат', band: 0.05, trail: 6.5, hold: 126, desc: 'То же, но допускается более глубокий откат и более свободный стоп — меньше ложных выбиваний.' },
-  { id: 'rev', kind: 'reversal', name: 'Разворот после перепроданности', trail: 4.0, hold: 42, desc: 'В растущем тренде акция 3+ дня резко падала, затем закрылась выше — покупка на развороте. Сделки короче: обычно 1–6 недель.' }
+  // откаты
+  { id: 'pb20', fam: 'Откаты', kind: 'pullback', ma: 20, name: 'Неглубокий откат к 20-дневной', band: 0.02, trail: 4.5, hold: 126, desc: 'Сильная растущая акция коротко откатилась к 20-дневной средней и развернулась вверх. Сделки чаще, стоп ближе.' },
+  { id: 'pb3', fam: 'Откаты', kind: 'pullback', ma: 50, name: 'Откат к 50-дневной', band: 0.03, trail: 5.0, hold: 126, desc: 'Растущая акция откатилась к 50-дневной средней (там её часто покупают фонды) и два дня подряд закрылась выше.' },
+  { id: 'pb5', fam: 'Откаты', kind: 'pullback', ma: 50, name: 'Глубокий откат', band: 0.05, trail: 6.5, hold: 126, desc: 'То же, но допускается более глубокий откат и более свободный стоп — меньше ложных выбиваний.' },
+  { id: 'pb5w', fam: 'Откаты', kind: 'pullback', ma: 50, name: 'Глубокий откат, держать тренд', band: 0.05, exit: 'ma50', hold: 252, desc: 'Вход как у глубокого отката, но выход не по подтянутому стопу, а когда цена закрылась ниже 50-дневной средней: держим, пока тренд жив.' },
+  // только лидеры
+  { id: 'pb20L', fam: 'Лидеры', kind: 'pullback', ma: 20, name: 'Лидер: откат к 20-дневной', band: 0.02, rsTop: 0.3, exit: 'ma50', hold: 252, desc: 'Только 30% самых сильных акций за полгода: покупка на коротком откате, выход ниже 50-дневной.' },
+  { id: 'pb3L', fam: 'Лидеры', kind: 'pullback', ma: 50, name: 'Лидер: откат к 50-дневной', band: 0.03, rsTop: 0.3, exit: 'ma50', hold: 252, desc: 'Только лидеры роста: покупка на откате к 50-дневной, держим, пока цена выше 50-дневной.' },
+  { id: 'revL', fam: 'Лидеры', kind: 'reversal', name: 'Лидер: разворот после падения', rsTop: 0.3, trail: 5.0, hold: 63, desc: 'Разворот после 3 дней резкого падения — только у лидеров роста.' },
+  // развороты
+  { id: 'rev', fam: 'Развороты', kind: 'reversal', name: 'Разворот после перепроданности', trail: 4.0, hold: 42, desc: 'В растущем тренде акция 3+ дня резко падала, затем закрылась выше — покупка на развороте. Сделки короче: обычно 1–6 недель.' },
+  // пробои
+  { id: 'bo50', fam: 'Пробои', kind: 'breakout', look: 50, name: 'Пробой максимума 50 дней', trail: 5.0, hold: 126, desc: 'Покупка, когда растущая акция закрылась выше максимума за 50 дней.' },
+  { id: 'bo100', fam: 'Пробои', kind: 'breakout', look: 100, name: 'Пробой максимума 100 дней', trail: 6.5, hold: 126, desc: 'Покупка на пробое максимума за 100 дней — реже, но сильнее движения.' },
+  { id: 'bo50L', fam: 'Пробои', kind: 'breakout', look: 50, name: 'Лидер: пробой, держать тренд', rsTop: 0.3, exit: 'ma50', hold: 252, desc: 'Пробой максимума 50 дней только у лидеров роста; держим, пока цена выше 50-дневной.' },
+  // ротация лидеров
+  { id: 'mom8', fam: 'Ротация лидеров', kind: 'momentum', name: 'Ротация: 8 лидеров', top: 8, keep: 16, look: 126, hold: 252, desc: 'Раз в месяц держим 8 самых сильных за полгода акций в растущем тренде; выпавших из топ-16 продаём.' },
+  { id: 'mom12', fam: 'Ротация лидеров', kind: 'momentum', name: 'Ротация: 12 лидеров', top: 12, keep: 24, look: 126, hold: 252, desc: 'То же на 12 акций — ровнее, меньше просадка.' }
 ];
 function trStrat(id) { for (var i = 0; i < TR_STRATS.length; i++) if (TR_STRATS[i].id === id) return TR_STRATS[i]; return null; }
 
@@ -3979,8 +3993,10 @@ function trTrend(P, i) { var c = P.c[i]; return c != null && P.s200[i] != null &
 function trMarketOk(M, i) { return M && M.c[i] != null && M.s200[i] != null && M.c[i] > M.s200[i]; }
 
 // сигнал на входе по закрытию дня i (вход — по закрытию следующего дня); null — сигнала нет
-function trEntry(S, P, i) {
+function trRsThr(U, i, top) { var a = []; for (var k = 0; k < U.t.length; k++) { var r = U.t[k].P.r126[i]; if (r != null) a.push(r); } if (a.length < 10) return null; a.sort(function (x, y) { return y - x; }); return a[Math.max(0, Math.floor(a.length * top) - 1)]; }
+function trEntry(S, P, i, ctx) {
   var c = P.c[i], v = P.mv[i]; if (c == null || v == null || !trTrend(P, i)) return null;
+  if (S.rsTop) { var th = ctx && ctx.rsThr; if (th == null || !(P.r126[i] >= th)) return null; }
   var stop = null, why = [];
   if (S.kind === 'pullback') {
     var MA = S.ma === 20 ? P.s20 : P.s50; if (!MA || MA[i] == null) return null;
@@ -3998,6 +4014,7 @@ function trEntry(S, P, i) {
     var hh = S.look === 100 ? P.hi100[i] : P.hi50[i]; if (hh == null || !(c > hh)) return null;
     stop = c - 3.5 * v; why.push('акция в растущем тренде', 'закрытие выше максимума за ' + S.look + ' дней');
   } else return null;
+  if (S.rsTop) why.push('лидер: среди ' + Math.round(S.rsTop * 100) + '% самых сильных акций за полгода');
   stop = Math.max(stop, c - 5 * v); if (!(stop > 0) || stop >= c) return null;
   return { price: c, stop: stop, risk: (c - stop) / c, move: v, why: why, str: P.r126[i] };
 }
@@ -4016,7 +4033,7 @@ function trBacktest(U, S, o) {
       var p = pos[k], P = U.t[p.t].P, c = P.c[i]; if (c == null) continue;
       if (c > p.hi) p.hi = c; var mv = P.mv[i] || p.mv;
       if (trailK) p.stop = Math.max(p.stop, p.hi - trailK * mv);
-      var why = c <= p.stop ? (p.stop > p.entry ? 'trail' : 'stop') : (i - p.i0 >= (S.hold || 126) ? 'time' : null);
+      var why = c <= p.stop ? (p.stop > p.entry ? 'trail' : 'stop') : (S.exit === 'ma50' && P.s50[i] != null && c < P.s50[i] * 0.98 && i - p.i0 >= 3 ? 'trend' : (i - p.i0 >= (S.hold || 126) ? 'time' : null));
       if (S.kind === 'momentum' && !why && p.forceExit) why = 'rotate';
       if (why) { var px = c * (1 - cost); cash += p.qty * px; trades.push({ sym: U.t[p.t].sym, d0: U.days[p.i0], d1: U.days[i], entry: p.entry, exit: px, ret: px / p.entry - 1, days: i - p.i0, why: why, bear: !!p.bear }); pos.splice(k, 1); }
     }
@@ -4048,8 +4065,9 @@ function trBacktest(U, S, o) {
         if (mOk) rank.slice(0, S.top).forEach(function (x) { if (!pos.some(function (p) { return p.t === x.t; })) { var P4 = U.t[x.t].P; pend.push({ t: x.t, dist: P4.mv[i] ? 3 * P4.mv[i] / P4.c[i] : 0.15, str: x.r }); } });
       }
     } else if ((mOk || o.bear) && pos.length < maxPos) {
+      var ctxB = { rsThr: S.rsTop ? trRsThr(U, i, S.rsTop) : null };
       for (var t2 = 0; t2 < U.t.length; t2++) { if (pos.some(function (p) { return p.t === t2; })) continue; if (!mOk && !trBearOk(U, t2, i)) continue; if (mOk && o.noDef && trIsDef(U.t[t2].sym)) continue;
-        var en = trEntry(S, U.t[t2].P, i); if (en) pend.push({ t: t2, dist: (en.price - en.stop) / en.price, str: en.str || 0, bear: !mOk, rm: mOk ? 1 : 0.5 }); }
+        var en = trEntry(S, U.t[t2].P, i, ctxB); if (en) pend.push({ t: t2, dist: (en.price - en.stop) / en.price, str: en.str || 0, bear: !mOk, rm: mOk ? 1 : 0.5 }); }
       pend.sort(function (a, b) { return b.str - a.str; });
     }
   }
@@ -4106,7 +4124,8 @@ function trSignalsNow(U, S, o) {
     return { day: U.days[i], market: mOk, list: mOk ? out : [], keep: rank.slice(0, S.keep).map(function (q) { return q.x.sym; }) };
   }
   var bear = !mOk && !!(o && o.bear), skipped = 0;
-  U.t.forEach(function (x, k) { var en = trEntry(S, x.P, i); if (!en) return; if (!mOk && !(bear && trBearOk(U, k, i))) { skipped++; return; }
+  var ctxN = { rsThr: S.rsTop ? trRsThr(U, i, S.rsTop) : null };
+  U.t.forEach(function (x, k) { var en = trEntry(S, x.P, i, ctxN); if (!en) return; if (!mOk && !(bear && trBearOk(U, k, i))) { skipped++; return; }
     var w = en.why.slice(); if (!mOk) w.push(trIsDef(x.sym) ? 'защитный актив — часто растёт, когда акции падают' : 'акция сильнее рынка за полгода на ' + Math.round((x.P.r126[i] - U.m.r126[i]) * 100) + '%');
     out.push({ sym: x.sym, sec: trSec(x.sym), cy: trCountry(x.sym), def: trIsDef(x.sym), bear: !mOk, rm: mOk ? 1 : 0.5, price: en.price, stop: en.stop, risk: en.risk, str: en.str, why: w, chart: trChart(x.P, i) }); });
   out.sort(function (a, b) { return (b.str || 0) - (a.str || 0); });
@@ -4121,7 +4140,7 @@ function trManage(pos, P, i, S, mOkKeepSyms) {
   if (c > (pos.hi || 0)) pos.hi = c; var k = S && S.trail ? S.trail : 0;
   if (k) { var ns = pos.hi - k * v; if (ns > pos.stop) { pos.stop = ns; pos.moved = true; } }
   pos.last = c; pos.days = (pos.days || 0) + 1;
-  pos.exit = c <= pos.stop ? (pos.stop > pos.entry ? 'trail' : 'stop') : (pos.days >= ((S && S.hold) || 126) ? 'time' : (mOkKeepSyms && mOkKeepSyms.indexOf(pos.sym) < 0 ? 'rotate' : null));
+  pos.exit = c <= pos.stop ? (pos.stop > pos.entry ? 'trail' : 'stop') : (S && S.exit === 'ma50' && P.s50 && P.s50[i] != null && c < P.s50[i] * 0.98 && pos.days >= 3 ? 'trend' : (pos.days >= ((S && S.hold) || 126) ? 'time' : (mOkKeepSyms && mOkKeepSyms.indexOf(pos.sym) < 0 ? 'rotate' : null)));
   return pos;
 }
 
@@ -4207,7 +4226,8 @@ function trdSigHtml(){ var st=TRD.st, sig=st.sig||{}, h='';
   if(!st.set.strat) return stkCard('<div style="font-size:14px;font-weight:800">'+(svr?'⏳ Сервер подбирает стратегию':'Стратегия ещё не выбрана')+'</div><div style="font-size:13px;line-height:1.5;margin-top:6px">'+(svr?'Сервер проверяет стратегии на истории ~'+st.nU+' акций США и сам сделает лучшую активной (1–3 минуты). Приложение можно закрыть — результат придёт в Telegram.':'Сервер подберёт её сам в ближайший вечерний расчёт (около 23:00). Можно и сейчас — во вкладке «Стратегия».')+'</div><div style="margin-top:10px">'+stkBtn('🧪 Стратегия','trdSub(\'strat\')','var(--green)','#fff')+'</div>')+trdCheckCard();
   if(!sig.day) h+=stkCard('<div style="font-size:13px;line-height:1.5">Сигналы считаются каждый вечер (~23:00 по Алматы) по закрытию предыдущего дня.'+(st.can?' Можно посчитать сейчас:':'')+'</div>'+(st.can?'<div style="margin-top:8px">'+stkBtn('🔄 Посчитать сигналы','trdRun()')+'</div>':''));
   var L=sig.list||[];
-  if(sig.day&&!L.length) h+=stkCard('<div style="font-size:14px;font-weight:800">Сегодня сигналов нет</div><div style="font-size:13px;line-height:1.5;margin-top:6px;color:var(--mut)">'+(sig.market?'Ни одна акция не дала точку входа по правилам стратегии. Это нормально: сигналы бывают несколько раз в месяц. Не входим без сигнала ('+trdLink('l9','страх упустить')+').':'Рынок ниже 200-дневной средней — новые сделки не открываем'+(sig.skipped?' (пропущено сигналов: '+sig.skipped+')':'')+'.')+'</div>');
+  if(sig.leaders&&!L.length) h+=stkCard('<div style="font-size:13.5px;font-weight:800">🏆 Ротация лидеров</div><div style="font-size:12.5px;line-height:1.55;margin-top:6px">Сейчас лидеры: '+sig.leaders.map(function(s){return '<b>'+esc(trdNm(s)||s)+'</b>';}).join(', ')+'.<br>Покупки и продажи — только в день пересмотра, раз в месяц: следующий через ~'+sig.rebalIn+' торг. дн. В этот день придут сигналы «купить новых лидеров» и «продать выпавших».</div>');
+  if(sig.day&&!L.length&&!sig.leaders) h+=stkCard('<div style="font-size:14px;font-weight:800">Сегодня сигналов нет</div><div style="font-size:13px;line-height:1.5;margin-top:6px;color:var(--mut)">'+(sig.market?'Ни одна акция не дала точку входа по правилам стратегии. Это нормально: сигналы бывают несколько раз в месяц. Не входим без сигнала ('+trdLink('l9','страх упустить')+').':'Рынок ниже 200-дневной средней — новые сделки не открываем'+(sig.skipped?' (пропущено сигналов: '+sig.skipped+')':'')+'.')+'</div>');
   L.forEach(function(x,k){ var q=trdQty(x.price,x.stop,x.rm), val=q*x.price;
     h+=stkCard('<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><div>'+trdFlag(x.sym)+' '+stkTk(x.sym)+(x.name?' <span style="font-size:12px">'+esc(x.name)+'</span>':'')+(x.sec?' <span style="font-size:11px;color:var(--mut)">'+esc(x.sec)+'</span>':'')+trdQBadge(x.q)+(x.rank?' <span style="font-size:11px;color:var(--mut)">место '+x.rank+'</span>':'')+'</div><div style="font-size:15px;font-weight:800">'+(st.isKR?'₩':'')+trdF(x.price)+(st.isKR?'':' $')+'</div></div>'+(x.bear?'<div style="font-size:12px;color:var(--red);margin-top:4px">🔴 Режим падения: '+(x.def?'защитный актив':'акция сильнее рынка')+' · риск 0,5%</div>':'')+
       trdChart(x.chart,[{v:x.price,col:'var(--blue)',t:'вход'},{v:x.stop,col:'var(--red)',t:'стоп'}])+
@@ -4292,7 +4312,7 @@ function trdPaperHtml(){ var st=TRD.st, pp=st.paper;
   if(C.length) h+=stkCard('<div style="font-size:13.5px;font-weight:800;margin-bottom:6px">Закрытые сделки</div>'+C.slice(0,25).map(function(t){ return '<div style="display:flex;justify-content:space-between;gap:6px;font-size:12.5px;padding:5px 0;border-top:1px solid var(--brd)"><div>'+stkTk(t.sym)+' <span style="color:var(--mut)">'+trdD(t.d0)+'–'+trdD(t.d1)+'</span></div><div style="text-align:right"><b style="color:'+trdPc(t.ret)+'">'+trdP(t.ret)+'</b><br><span style="font-size:11px;color:var(--mut)">'+esc(trdWhy(t.why))+'</span></div></div>'; }).join(''));
   if(st.can) h+='<div style="margin-bottom:10px">'+stkBtn('↺ Начать учебный счёт заново','if(confirm(\'Обнулить учебный счёт?\')) stkAct(\'tr_paper_reset\').then(trdLoad)')+'</div>';
   return h; }
-function trdWhy(w){ return {stop:'стоп-лосс',trail:'подтянутый стоп',time:'срок 6 мес.',rotate:'выпала из лидеров',lockup:'перед разблокировкой'}[w]||w||''; }
+function trdWhy(w){ return {trend:'ниже 50-дневной',stop:'стоп-лосс',trail:'подтянутый стоп',time:'срок 6 мес.',rotate:'выпала из лидеров',lockup:'перед разблокировкой'}[w]||w||''; }
 /* ---------- мои сделки ---------- */
 function trdMyHtml(){ var st=TRD.st, my=(st.my&&st.my.list)||[], s=st.set, h='';
   if(TRD.form) h+=trdFormHtml();
@@ -4333,7 +4353,7 @@ function trdReviewCard(){ var R=(TRD.st.review||[])[0], st=TRD.st; if(!st.owner)
   return stkCard('<div style="font-size:13.5px;font-weight:800">🧠 Разбор месяца</div>'+(R?'<div style="font-size:12px;color:var(--mut);margin-top:2px">'+esc(R.month)+' · сделок '+(R.n||0)+'</div><div style="font-size:13px;line-height:1.55;margin-top:6px;white-space:pre-wrap">'+esc(R.text)+'</div>'+((R.lessons||[]).length?'<div style="font-size:12.5px;margin-top:6px">Повторить: '+R.lessons.map(function(id){ var L=TR_LESSONS.filter(function(x){return x.id===id;})[0]; return L?trdLink(id,'«'+L.t+'»'):''; }).join(', ')+'</div>':''):'<div style="font-size:12.5px;color:var(--mut);margin-top:6px">Каждое 1-е число ИИ разбирает ваши сделки за месяц: что получилось, где нарушалась дисциплина, что повторить. Приходит и в Telegram.</div>')+
     (st.can?'<div style="margin-top:8px">'+stkBtn(TRD.revBusy?'⏳ Разбираю…':'🧠 Разобрать текущий месяц сейчас (~$0,02)','trdReview()')+'</div>':'')); }
 function trdReview(){ if(TRD.revBusy) return; TRD.revBusy=true; stkDraw(); stkAct('tr_review').then(function(j){ TRD.revBusy=false; if(j.error){ alert(j.text||j.error); stkDraw(); return; } if(j.rv&&!j.rv.month){ alert(j.rv.text); } else if(j.rv&&j.rv.text&&!(j.review||[]).length){ alert(j.rv.text); } TRD.st.review=(j.review||[]).slice(0,3); stkDraw(); }).catch(function(e){ TRD.revBusy=false; alert(e.message||e); stkDraw(); }); }
-function trdWhyLong(w){ return {stop:'цена закрылась ниже стоп-лосса',trail:'цена закрылась ниже подтянутого стопа — фиксируем прибыль',time:'прошло 6 месяцев',rotate:'акция выпала из лидеров',lockup:'через несколько дней разблокировка акций инсайдеров — выходим заранее'}[w]||w; }
+function trdWhyLong(w){ return {trend:'цена закрылась ниже 50-дневной средней — тренд сломался',stop:'цена закрылась ниже стоп-лосса',trail:'цена закрылась ниже подтянутого стопа — фиксируем прибыль',time:'прошло 6 месяцев',rotate:'акция выпала из лидеров',lockup:'через несколько дней разблокировка акций инсайдеров — выходим заранее'}[w]||w; }
 function trdSetSave(){ var g=function(id){ return +((document.getElementById(id)||{}).value); }; stkAct('tr_set',{set:{cap:g('trs-cap'),risk:g('trs-risk')/100,maxPos:g('trs-max'),fee:g('trs-fee')/100,feeMin:g('trs-fmin'),tax:g('trs-tax')/100}}).then(function(j){ if(j.error){ alert(j.text||j.error); return; } TRD.st.set=j.set; stkDraw(); }).catch(function(e){ alert(e.message||e); }); }
 function trdMyAct(a,t){ return stkAct(a,{t:t}).then(function(j){ if(j.error){ alert(j.text||j.error); return; } TRD.st.my=j.my; stkDraw(); }).catch(function(e){ alert(e.message||e); }); }
 function trdSell(id,last){ var p=prompt('Цена продажи, $',last); if(p==null) return; trdMyAct('tr_my_close',{id:id,price:+String(p).replace(',','.')}); }
@@ -4343,7 +4363,7 @@ function trdPromote(id){ if(!confirm('Перевести сделку в дол�
 function trdDel(id){ if(confirm('Удалить запись о сделке? (для ошибочных записей)')) trdMyAct('tr_my_del',{id:id}); }
 /* ---------- стратегия: проверка на истории в телефоне ---------- */
 function trdStratHtml(){ var st=TRD.st, bt=st.bt, run=TRD.bt, h='';
-  h+=stkCard('<div style="font-size:14px;font-weight:800">🧪 Подбор стратегии</div><div style="font-size:12.5px;line-height:1.55;margin-top:6px">Приложение берёт историю цен ~'+st.nU+' крупных акций США за доступные годы и «торгует» на ней '+(st.strats||[]).length+' стратегиями по одинаковым правилам: риск 1% на сделку, до 8 сделок и не больше 2 в одном секторе, комиссия 0,15%, новые сделки только при растущем рынке. Только откаты и развороты — пробои убраны. Правило «не покупать перед отчётом» и фильтр качества действуют в сигналах, но в проверке на истории не учтены: дат отчётов и тогдашних цифр компаний за прошлые годы нет. Лучшая выбирается по <b>последним 40% истории</b>, которые при выборе не подгонялись ('+trdLink('l11','урок 11')+').</div>'+
+  h+=stkCard('<div style="font-size:14px;font-weight:800">🧪 Подбор стратегии</div><div style="font-size:12.5px;line-height:1.55;margin-top:6px">Приложение берёт историю цен ~'+st.nU+' крупных акций США за доступные годы и «торгует» на ней '+(st.strats||[]).length+' стратегиями по одинаковым правилам: риск 1% на сделку, до 8 сделок и не больше 2 в одном секторе, комиссия 0,15%, новые сделки только при растущем рынке. Проверяются все основные виды: откаты, развороты, пробои, «только лидеры» и ежемесячная ротация лидеров; у части — выход «держать, пока цена выше 50-дневной». Правило «не покупать перед отчётом» и фильтр качества действуют в сигналах, но в проверке на истории не учтены: дат отчётов и тогдашних цифр компаний за прошлые годы нет. Лучшая выбирается по <b>последним 40% истории</b>, которые при выборе не подгонялись ('+trdLink('l11','урок 11')+').</div>'+
     trdSrvLine(st.btsrv)+(run&&run.busy?'<div style="font-size:12.5px;color:var(--mut);margin-top:8px">⏳ '+esc(run.msg||'')+'</div>':(st.can&&(st.btsrv||{}).status!=='running'?'<div style="margin-top:10px;display:flex;gap:6px;flex-wrap:wrap">'+stkBtn(bt?'🔄 Проверить заново на сервере':'🧪 Подобрать на сервере','trdBtSrv()','var(--green)','#fff')+stkBtn('📱 Посчитать в телефоне','trdBtRun()')+'</div>':''))+(run&&run.err?'<div style="font-size:12.5px;color:var(--red);margin-top:6px">'+esc(run.err)+'</div>':''));
   if(TRD.autoDone) h+=stkCard('<div style="font-size:13.5px;line-height:1.5">✅ Стратегия выбрана автоматически: <b>'+esc(trdStratName(TRD.autoDone))+'</b> — лучшая на честной проверке. Учебный счёт начал торговать ею; сигналы появятся через 1–2 минуты во вкладке «Сигналы». Сменить можно ниже.</div>','border-color:var(--green)');
   if(!bt) return h;
@@ -4357,7 +4377,7 @@ function trdStratHtml(){ var st=TRD.st, bt=st.bt, run=TRD.bt, h='';
       (st.can?'<div style="display:flex;gap:6px;margin-top:8px">'+[['auto','Авто'],['on','Всегда вкл.'],['off','Выкл.']].map(function(m){ var on=mode===m[0]; return '<button onclick="trdBearSet(\''+m[0]+'\')" style="flex:1;border:1px solid '+(on?'var(--blue)':'var(--brd)')+';background:'+(on?'var(--blue)':'var(--sur)')+';color:'+(on?'#fff':'var(--fg)')+';border-radius:10px;padding:7px;font-size:12px;font-weight:700">'+m[1]+'</button>'; }).join('')+'</div>':'')); }
   var b=bt.res.filter(function(r){return r.id===best;})[0];
   if(b&&b.curve&&bt.spyCurve) h+=stkCard('<div style="font-size:13.5px;font-weight:800">Как росли $10 000</div>'+trdEqChart([{n:b.name,col:'var(--green)',v:b.curve},{n:'S&P 500',col:'var(--mut)',v:bt.spyCurve.slice(0,b.curve.length)}]));
-  if(st.can) h+=stkCard('<div style="font-size:13.5px;font-weight:800;margin-bottom:6px">Какой торговать</div>'+bt.res.map(function(r){ var S=(st.strats||[]).filter(function(s){return s.id===r.id;})[0]||{}; return '<div style="border-top:1px solid var(--brd);padding:8px 0"><div style="font-size:13px;font-weight:700">'+(r.id===best?'⭐ ':'')+esc(r.name)+(st.set.strat===r.id?' <span style="color:var(--green)">— активна</span>':'')+'</div><div style="font-size:12px;color:var(--mut);margin:3px 0 6px">'+esc(S.desc||'')+'</div>'+(st.set.strat===r.id?'':stkBtn('Сделать активной','trdSetStrat(\''+r.id+'\')'))+'</div>'; }).join(''));
+  if(st.can) h+=stkCard('<div style="font-size:13.5px;font-weight:800;margin-bottom:6px">Какой торговать</div>'+bt.res.map(function(r,ri){ var S=(st.strats||[]).filter(function(s){return s.id===r.id;})[0]||{}, prevF=ri?((st.strats||[]).filter(function(s){return s.id===bt.res[ri-1].id;})[0]||{}).fam:null; return (S.fam&&S.fam!==prevF?'<div style="font-size:11.5px;color:var(--gold);font-weight:800;margin-top:8px;text-transform:uppercase">'+esc(S.fam)+'</div>':'')+'<div style="border-top:1px solid var(--brd);padding:8px 0"><div style="font-size:13px;font-weight:700">'+(r.id===best?'⭐ ':'')+esc(r.name)+(st.set.strat===r.id?' <span style="color:var(--green)">— активна</span>':'')+'</div><div style="font-size:12px;color:var(--mut);margin:3px 0 6px">'+esc(S.desc||'')+'</div>'+(st.set.strat===r.id?'':stkBtn('Сделать активной','trdSetStrat(\''+r.id+'\')'))+'</div>'; }).join(''));
   h+=stkCard('<div style="font-size:12px;line-height:1.55;color:var(--mut)">⚠️ Прошлое не гарантирует будущего. В проверке — сегодняшние крупные компании (ошибка выживших), только цены закрытия, без налогов. Реальный результат обычно хуже. Сначала 2–3 месяца учебного счёта, потом небольшие реальные суммы. Это не финансовая рекомендация.</div>');
   return h; }
 function trdSrvLine(sv){ if(!sv) return '<div style="font-size:12px;color:var(--mut);margin-top:8px">Сервер сам проверяет стратегии в первый раз и потом раз в квартал — приложение открывать не нужно.</div>';
@@ -4426,7 +4446,8 @@ q:[['Что в среднем происходит с лидерами рост�
 '<b>2. Откат к 50-дневной.</b> Классика: там растущую акцию часто покупают фонды.<br>'+
 '<b>3. Глубокий откат.</b> То же, но допускается откат глубже и стоп свободнее — меньше ложных выбиваний.<br>'+
 '<b>4. Разворот после перепроданности.</b> В растущем тренде акция 3 дня подряд резко падала (на испуге), а затем закрылась заметно выше. Сделки короче: обычно 1–6 недель.</p>'+
-'<p>«Разворот» во всех случаях — это закрытие дня выше предыдущих: доказательство, что падение остановилось. Сервер сам выбирает, какой вид входа лучше работал на истории.</p>'+
+'<p>«Разворот» во всех случаях — это закрытие дня выше предыдущих: доказательство, что падение остановилось.</p>'+
+'<p>Кроме откатов сервер проверяет и другие виды: <b>пробой</b> максимума за 50–100 дней, <b>«только лидеры»</b> (вход разрешён лишь у 30% самых сильных акций за полгода) и <b>ротацию лидеров</b> — раз в месяц держим 8–12 самых сильных акций. Активной становится та, что лучше всех прошла честную проверку на истории.</p>'+
 '<p>Сигнал считается по <b>закрытию дня</b>. Купить можно на следующий торговый день — уведомление приходит около 23:00 по Алматы, когда биржа США ещё открыта (до 02:00).</p>',
 q:[['Что такое «откат в тренде»?',['Покупка акции в падающем тренде','Покупка растущей акции после временного снижения','Покупка на новостях'],1,'Тренд растущий, а цена временно опустилась — покупаем, когда она развернулась вверх.'],
 ['Почему покупаем после разворота, а не во время падения?',['Так дешевле','Закрытие выше — доказательство, что падение остановилось'],1,'Покупка «на падении» — ловля ножа: падение может продолжиться.'],
@@ -4449,7 +4470,7 @@ q:[['Капитал $10 000, риск 1%, вход $50, стоп $45. Сколь
 {id:'l7',t:'Выход: подтянутый стоп и срок',min:3,h:
 '<p>Прибыль фиксируем не «на глаз», а правилом <b>подтянутого стопа</b> (trailing stop): стоп поднимается вслед за ценой и стоит на расстоянии нескольких средних дневных ходов от максимума после покупки.</p>'+
 '<p>Цена растёт — стоп растёт и уже защищает прибыль. Цена развернулась и закрылась ниже стопа — продаём. Так мы «даём прибыли расти» и «режем убытки быстро».</p>'+
-'<p>Ещё два выхода: <b>срок 6 месяцев</b> (сделка не должна превращаться в «вечное вложение») и для стратегий «Импульс» — <b>выпадение из лидеров</b> при ежемесячном пересмотре.</p>'+
+'<p>У части стратегий другой выход — <b>«держать, пока цена выше 50-дневной»</b>: продаём, только когда цена закрылась ниже 50-дневной средней. Так крупные тренды не обрезаются раньше времени, хотя отдельные сделки отдают больше прибыли назад.</p><p>Ещё два выхода: <b>срок</b> (сделка не должна превращаться в «вечное вложение») и для стратегий «Импульс» — <b>выпадение из лидеров</b> при ежемесячном пересмотре.</p>'+
 '<p>Нормально, что прибыльных сделок 35–50%: средняя прибыль должна быть заметно больше среднего убытка.</p>',
 q:[['Что делает подтянутый стоп при росте цены?',['Остаётся на месте','Поднимается вслед за ценой','Опускается'],1,'Он защищает уже заработанное.'],
 ['Прибыльных сделок 40%. Это обязательно плохая стратегия?',['Да','Нет, если средняя прибыль в 2–3 раза больше среднего убытка'],1,'Важно соотношение выигрыша и проигрыша, а не только доля побед.']]},

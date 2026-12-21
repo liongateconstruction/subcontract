@@ -20,10 +20,24 @@ export var TR_SEC_MAX = 2;
 
 // ---------- стратегии: немного параметров, чтобы не «подгонять» под историю ----------
 export var TR_STRATS = [
-  { id: 'pb20', kind: 'pullback', ma: 20, name: 'Неглубокий откат к 20-дневной', band: 0.02, trail: 4.5, hold: 126, desc: 'Сильная растущая акция коротко откатилась к 20-дневной средней и развернулась вверх. Сделки чаще, стоп ближе.' },
-  { id: 'pb3', kind: 'pullback', ma: 50, name: 'Откат к 50-дневной', band: 0.03, trail: 5.0, hold: 126, desc: 'Растущая акция откатилась к 50-дневной средней (там её часто покупают фонды) и два дня подряд закрылась выше.' },
-  { id: 'pb5', kind: 'pullback', ma: 50, name: 'Глубокий откат', band: 0.05, trail: 6.5, hold: 126, desc: 'То же, но допускается более глубокий откат и более свободный стоп — меньше ложных выбиваний.' },
-  { id: 'rev', kind: 'reversal', name: 'Разворот после перепроданности', trail: 4.0, hold: 42, desc: 'В растущем тренде акция 3+ дня резко падала, затем закрылась выше — покупка на развороте. Сделки короче: обычно 1–6 недель.' }
+  // откаты
+  { id: 'pb20', fam: 'Откаты', kind: 'pullback', ma: 20, name: 'Неглубокий откат к 20-дневной', band: 0.02, trail: 4.5, hold: 126, desc: 'Сильная растущая акция коротко откатилась к 20-дневной средней и развернулась вверх. Сделки чаще, стоп ближе.' },
+  { id: 'pb3', fam: 'Откаты', kind: 'pullback', ma: 50, name: 'Откат к 50-дневной', band: 0.03, trail: 5.0, hold: 126, desc: 'Растущая акция откатилась к 50-дневной средней (там её часто покупают фонды) и два дня подряд закрылась выше.' },
+  { id: 'pb5', fam: 'Откаты', kind: 'pullback', ma: 50, name: 'Глубокий откат', band: 0.05, trail: 6.5, hold: 126, desc: 'То же, но допускается более глубокий откат и более свободный стоп — меньше ложных выбиваний.' },
+  { id: 'pb5w', fam: 'Откаты', kind: 'pullback', ma: 50, name: 'Глубокий откат, держать тренд', band: 0.05, exit: 'ma50', hold: 252, desc: 'Вход как у глубокого отката, но выход не по подтянутому стопу, а когда цена закрылась ниже 50-дневной средней: держим, пока тренд жив.' },
+  // только лидеры
+  { id: 'pb20L', fam: 'Лидеры', kind: 'pullback', ma: 20, name: 'Лидер: откат к 20-дневной', band: 0.02, rsTop: 0.3, exit: 'ma50', hold: 252, desc: 'Только 30% самых сильных акций за полгода: покупка на коротком откате, выход ниже 50-дневной.' },
+  { id: 'pb3L', fam: 'Лидеры', kind: 'pullback', ma: 50, name: 'Лидер: откат к 50-дневной', band: 0.03, rsTop: 0.3, exit: 'ma50', hold: 252, desc: 'Только лидеры роста: покупка на откате к 50-дневной, держим, пока цена выше 50-дневной.' },
+  { id: 'revL', fam: 'Лидеры', kind: 'reversal', name: 'Лидер: разворот после падения', rsTop: 0.3, trail: 5.0, hold: 63, desc: 'Разворот после 3 дней резкого падения — только у лидеров роста.' },
+  // развороты
+  { id: 'rev', fam: 'Развороты', kind: 'reversal', name: 'Разворот после перепроданности', trail: 4.0, hold: 42, desc: 'В растущем тренде акция 3+ дня резко падала, затем закрылась выше — покупка на развороте. Сделки короче: обычно 1–6 недель.' },
+  // пробои
+  { id: 'bo50', fam: 'Пробои', kind: 'breakout', look: 50, name: 'Пробой максимума 50 дней', trail: 5.0, hold: 126, desc: 'Покупка, когда растущая акция закрылась выше максимума за 50 дней.' },
+  { id: 'bo100', fam: 'Пробои', kind: 'breakout', look: 100, name: 'Пробой максимума 100 дней', trail: 6.5, hold: 126, desc: 'Покупка на пробое максимума за 100 дней — реже, но сильнее движения.' },
+  { id: 'bo50L', fam: 'Пробои', kind: 'breakout', look: 50, name: 'Лидер: пробой, держать тренд', rsTop: 0.3, exit: 'ma50', hold: 252, desc: 'Пробой максимума 50 дней только у лидеров роста; держим, пока цена выше 50-дневной.' },
+  // ротация лидеров
+  { id: 'mom8', fam: 'Ротация лидеров', kind: 'momentum', name: 'Ротация: 8 лидеров', top: 8, keep: 16, look: 126, hold: 252, desc: 'Раз в месяц держим 8 самых сильных за полгода акций в растущем тренде; выпавших из топ-16 продаём.' },
+  { id: 'mom12', fam: 'Ротация лидеров', kind: 'momentum', name: 'Ротация: 12 лидеров', top: 12, keep: 24, look: 126, hold: 252, desc: 'То же на 12 акций — ровнее, меньше просадка.' }
 ];
 export function trStrat(id) { for (var i = 0; i < TR_STRATS.length; i++) if (TR_STRATS[i].id === id) return TR_STRATS[i]; return null; }
 
@@ -48,8 +62,10 @@ export function trTrend(P, i) { var c = P.c[i]; return c != null && P.s200[i] !=
 export function trMarketOk(M, i) { return M && M.c[i] != null && M.s200[i] != null && M.c[i] > M.s200[i]; }
 
 // сигнал на входе по закрытию дня i (вход — по закрытию следующего дня); null — сигнала нет
-export function trEntry(S, P, i) {
+export function trRsThr(U, i, top) { var a = []; for (var k = 0; k < U.t.length; k++) { var r = U.t[k].P.r126[i]; if (r != null) a.push(r); } if (a.length < 10) return null; a.sort(function (x, y) { return y - x; }); return a[Math.max(0, Math.floor(a.length * top) - 1)]; }
+export function trEntry(S, P, i, ctx) {
   var c = P.c[i], v = P.mv[i]; if (c == null || v == null || !trTrend(P, i)) return null;
+  if (S.rsTop) { var th = ctx && ctx.rsThr; if (th == null || !(P.r126[i] >= th)) return null; }
   var stop = null, why = [];
   if (S.kind === 'pullback') {
     var MA = S.ma === 20 ? P.s20 : P.s50; if (!MA || MA[i] == null) return null;
@@ -67,6 +83,7 @@ export function trEntry(S, P, i) {
     var hh = S.look === 100 ? P.hi100[i] : P.hi50[i]; if (hh == null || !(c > hh)) return null;
     stop = c - 3.5 * v; why.push('акция в растущем тренде', 'закрытие выше максимума за ' + S.look + ' дней');
   } else return null;
+  if (S.rsTop) why.push('лидер: среди ' + Math.round(S.rsTop * 100) + '% самых сильных акций за полгода');
   stop = Math.max(stop, c - 5 * v); if (!(stop > 0) || stop >= c) return null;
   return { price: c, stop: stop, risk: (c - stop) / c, move: v, why: why, str: P.r126[i] };
 }
@@ -85,7 +102,7 @@ export function trBacktest(U, S, o) {
       var p = pos[k], P = U.t[p.t].P, c = P.c[i]; if (c == null) continue;
       if (c > p.hi) p.hi = c; var mv = P.mv[i] || p.mv;
       if (trailK) p.stop = Math.max(p.stop, p.hi - trailK * mv);
-      var why = c <= p.stop ? (p.stop > p.entry ? 'trail' : 'stop') : (i - p.i0 >= (S.hold || 126) ? 'time' : null);
+      var why = c <= p.stop ? (p.stop > p.entry ? 'trail' : 'stop') : (S.exit === 'ma50' && P.s50[i] != null && c < P.s50[i] * 0.98 && i - p.i0 >= 3 ? 'trend' : (i - p.i0 >= (S.hold || 126) ? 'time' : null));
       if (S.kind === 'momentum' && !why && p.forceExit) why = 'rotate';
       if (why) { var px = c * (1 - cost); cash += p.qty * px; trades.push({ sym: U.t[p.t].sym, d0: U.days[p.i0], d1: U.days[i], entry: p.entry, exit: px, ret: px / p.entry - 1, days: i - p.i0, why: why, bear: !!p.bear }); pos.splice(k, 1); }
     }
@@ -117,8 +134,9 @@ export function trBacktest(U, S, o) {
         if (mOk) rank.slice(0, S.top).forEach(function (x) { if (!pos.some(function (p) { return p.t === x.t; })) { var P4 = U.t[x.t].P; pend.push({ t: x.t, dist: P4.mv[i] ? 3 * P4.mv[i] / P4.c[i] : 0.15, str: x.r }); } });
       }
     } else if ((mOk || o.bear) && pos.length < maxPos) {
+      var ctxB = { rsThr: S.rsTop ? trRsThr(U, i, S.rsTop) : null };
       for (var t2 = 0; t2 < U.t.length; t2++) { if (pos.some(function (p) { return p.t === t2; })) continue; if (!mOk && !trBearOk(U, t2, i)) continue; if (mOk && o.noDef && trIsDef(U.t[t2].sym)) continue;
-        var en = trEntry(S, U.t[t2].P, i); if (en) pend.push({ t: t2, dist: (en.price - en.stop) / en.price, str: en.str || 0, bear: !mOk, rm: mOk ? 1 : 0.5 }); }
+        var en = trEntry(S, U.t[t2].P, i, ctxB); if (en) pend.push({ t: t2, dist: (en.price - en.stop) / en.price, str: en.str || 0, bear: !mOk, rm: mOk ? 1 : 0.5 }); }
       pend.sort(function (a, b) { return b.str - a.str; });
     }
   }
@@ -175,7 +193,8 @@ export function trSignalsNow(U, S, o) {
     return { day: U.days[i], market: mOk, list: mOk ? out : [], keep: rank.slice(0, S.keep).map(function (q) { return q.x.sym; }) };
   }
   var bear = !mOk && !!(o && o.bear), skipped = 0;
-  U.t.forEach(function (x, k) { var en = trEntry(S, x.P, i); if (!en) return; if (!mOk && !(bear && trBearOk(U, k, i))) { skipped++; return; }
+  var ctxN = { rsThr: S.rsTop ? trRsThr(U, i, S.rsTop) : null };
+  U.t.forEach(function (x, k) { var en = trEntry(S, x.P, i, ctxN); if (!en) return; if (!mOk && !(bear && trBearOk(U, k, i))) { skipped++; return; }
     var w = en.why.slice(); if (!mOk) w.push(trIsDef(x.sym) ? 'защитный актив — часто растёт, когда акции падают' : 'акция сильнее рынка за полгода на ' + Math.round((x.P.r126[i] - U.m.r126[i]) * 100) + '%');
     out.push({ sym: x.sym, sec: trSec(x.sym), cy: trCountry(x.sym), def: trIsDef(x.sym), bear: !mOk, rm: mOk ? 1 : 0.5, price: en.price, stop: en.stop, risk: en.risk, str: en.str, why: w, chart: trChart(x.P, i) }); });
   out.sort(function (a, b) { return (b.str || 0) - (a.str || 0); });
@@ -190,7 +209,7 @@ export function trManage(pos, P, i, S, mOkKeepSyms) {
   if (c > (pos.hi || 0)) pos.hi = c; var k = S && S.trail ? S.trail : 0;
   if (k) { var ns = pos.hi - k * v; if (ns > pos.stop) { pos.stop = ns; pos.moved = true; } }
   pos.last = c; pos.days = (pos.days || 0) + 1;
-  pos.exit = c <= pos.stop ? (pos.stop > pos.entry ? 'trail' : 'stop') : (pos.days >= ((S && S.hold) || 126) ? 'time' : (mOkKeepSyms && mOkKeepSyms.indexOf(pos.sym) < 0 ? 'rotate' : null));
+  pos.exit = c <= pos.stop ? (pos.stop > pos.entry ? 'trail' : 'stop') : (S && S.exit === 'ma50' && P.s50 && P.s50[i] != null && c < P.s50[i] * 0.98 && pos.days >= 3 ? 'trend' : (pos.days >= ((S && S.hold) || 126) ? 'time' : (mOkKeepSyms && mOkKeepSyms.indexOf(pos.sym) < 0 ? 'rotate' : null)));
   return pos;
 }
 
