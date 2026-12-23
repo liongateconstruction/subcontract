@@ -2,17 +2,17 @@
 // Отдаёт только дневные цены перечисленных бумаг, ключей в файле нет.
 export const config = { runtime: 'edge', regions: ['fra1'] };
 
-const SYM = /^(HSBK|KZAP|KMGZ|KZTK|CCBN|KCEL|KEGC|KZTO|AIRA|ASBN|BAST|BSUL|KZIK|KAZT|RAHT)$/;
+const SYM = /^(HSBK|KZAP|KMGZ|KZTK|KZTKp|CCBN|CCBNp|KCEL|KEGC|KZTO|AIRA|KSPI|ASBN|BAST|RAHT|IFDR|KMGD|KASE|BSUL|KZIK|KAZT)$/;
 const J = (o, st) => new Response(JSON.stringify(o), { status: st || 200, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
 const dm = (d) => String(d.getUTCDate()).padStart(2, '0') + '.' + String(d.getUTCMonth() + 1).padStart(2, '0') + '.' + d.getUTCFullYear();
 
 export default async function handler(req) {
   const u = new URL(req.url), sym = u.searchParams.get('sym') || '', tn = u.searchParams.get('src') === 'tn';
   if (!SYM.test(sym)) return J({ error: 'неизвестная бумага' }, 400);
-  const now = Date.now(), from = now - 5.3 * 365.25 * 864e5;
-  const q = { cmd: 'getHloc', params: { id: sym + '.KZ', count: -1, timeframe: 1440, date_from: dm(new Date(from)), date_to: dm(new Date(now + 864e5)), intervalMode: 'OpenRay' } };
+  const y = Math.min(11, Math.max(1, +u.searchParams.get('y') || 5.3)), now = Date.now(), from = now - y * 365.25 * 864e5;
+  const q = { cmd: 'getHloc', params: { id: sym.toUpperCase() + '.KZ', count: -1, timeframe: 1440, date_from: dm(new Date(from)), date_to: dm(new Date(now + 864e5)), intervalMode: 'OpenRay' } };
   const url = tn ? 'https://tradernet.com/api/?q=' + encodeURIComponent(JSON.stringify(q))
-    : 'https://kase.kz/tv-charts/securities/history?symbol=ALL%3A' + sym + '&resolution=D&from=' + Math.floor(from / 1000) + '&to=' + Math.floor(now / 1000) + '&countback=1400';
+    : 'https://kase.kz/tv-charts/securities/history?symbol=ALL%3A' + sym + '&resolution=D&from=' + Math.floor(from / 1000) + '&to=' + Math.floor(now / 1000) + '&countback=' + Math.round(y * 262);
   try {
     const r = await fetch(url, { signal: AbortSignal.timeout(9000), headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36', Accept: 'application/json,text/plain,*/*', 'Accept-Language': 'ru-RU,ru;q=0.9' } });
     const t = await r.text(); let j;
