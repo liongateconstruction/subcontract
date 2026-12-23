@@ -9,6 +9,10 @@ const dm = (d) => String(d.getUTCDate()).padStart(2, '0') + '.' + String(d.getUT
 export default async function handler(req) {
   const u = new URL(req.url), sym = u.searchParams.get('sym') || '', tn = u.searchParams.get('src') === 'tn';
   if (!SYM.test(sym)) return J({ error: 'неизвестная бумага' }, 400);
+  if (u.searchParams.get('src') === 'card') { // страница эмитента: показатели за последний квартал
+    try { const r = await fetch('https://kase.kz/ru/listing/issuers/' + sym, { signal: AbortSignal.timeout(9000), headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36', Accept: 'text/html,*/*', 'Accept-Language': 'ru-RU,ru;q=0.9' } });
+      return new Response(r.ok ? await r.text() : 'отказ ' + r.status, { status: r.ok ? 200 : 502, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': r.ok ? 'public, s-maxage=21600' : 'no-store' } }); } catch (e) { return new Response('нет связи', { status: 502 }); }
+  }
   const y = Math.min(11, Math.max(1, +u.searchParams.get('y') || 5.3)), now = Date.now(), from = now - y * 365.25 * 864e5;
   const q = { cmd: 'getHloc', params: { id: sym.toUpperCase() + '.KZ', count: -1, timeframe: 1440, date_from: dm(new Date(from)), date_to: dm(new Date(now + 864e5)), intervalMode: 'OpenRay' } };
   const url = tn ? 'https://tradernet.com/api/?q=' + encodeURIComponent(JSON.stringify(q))
