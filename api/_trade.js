@@ -187,7 +187,7 @@ export function trSelect(U, o2) { o2 = o2 || {};
 }
 // ---------- сигналы на последний день ----------
 export function trSignalsNow(U, S, o) {
-  var i = U.days.length - 1, mOk = trMarketOk(U.m, i), out = [];
+  var i = U.days.length - 1, mOk = !!(o && o.peek) || trMarketOk(U.m, i), out = [];
   if (S.kind === 'momentum') {
     var rank = []; U.t.forEach(function (x) { if (trTrend(x.P, i) && x.P.r126[i] != null) rank.push({ x: x, r: x.P.r126[i] }); });
     rank.sort(function (a, b) { return b.r - a.r; });
@@ -239,6 +239,7 @@ function trIso(day) { return new Date(day * 864e5).toISOString().slice(0, 10); }
 function trEtOff(now) { var y = new Date(now).getUTCFullYear(), m = new Date(Date.UTC(y, 2, 1)), n = new Date(Date.UTC(y, 10, 1));
   var a = Date.UTC(y, 2, 1 + (7 - m.getUTCDay()) % 7 + 7, 7), b = Date.UTC(y, 10, 1 + (7 - n.getUTCDay()) % 7, 6); return now >= a && now < b ? -4 : -5; }
 export function trUsTradeDay(day) { var w = new Date(day * 864e5).getUTCDay(); return w > 0 && w < 6 && US_HOL.indexOf(trIso(day)) < 0; }
+export function trUsSess(day) { var t = day * 864e5 - trEtOff(day * 864e5 + 15 * 3600e3) * 3600e3; return { op: t + 570 * 6e4, cl: t + trUsClose(day) * 6e4 }; }
 function trUsClose(day) { return US_HALF.indexOf(trIso(day)) >= 0 ? 780 : 960; }
 // последний календарный день, чьи цены закрытия уже окончательные
 export function trDoneDay(mkt, now) { now = now || Date.now(); var t, day, min;
