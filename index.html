@@ -5071,7 +5071,7 @@ function coHead(){ var n=(CO.d&&CO.d.info&&CO.d.info.name)||''; return '<div sty
 /* рисуем, не мешая ползунку и вводу текста */
 function coDraw(){ if(STK.view!=='co') return; var b=document.getElementById('stk-body'), a=document.activeElement; if(!b) return; if(CO.drag||(a&&b.contains(a)&&/^(INPUT|TEXTAREA)$/.test(a.tagName)&&a.type!=='range')){ CO.pend=true; return; } CO.pend=false; stkDraw(); }
 document.addEventListener('focusout',function(){ setTimeout(function(){ if(CO.pend) coDraw(); },150); });
-function coHtml(){ if(CO.busy&&!CO.d) return '<div class="bx" style="min-height:300px;display:flex;align-items:center;justify-content:center;color:var(--mut)">Загружаю график…</div>';
+function coHtml(){ if(CO.busy&&!CO.d) return '<div class="bx" style="min-height:300px;display:flex;align-items:center;justify-content:center;color:var(--mut)">Загружаю график…'+(STK_KASE_RE.test(CO.sym||'')?'<br>Биржа KASE отвечает не сразу, до 20 секунд.':'')+'</div>';
   var d=CO.d||{}, full=coFullBtns(); if(CO.err||d.kase||!CO.C||!d.bars) return '<div class="bx"><h2>'+(d.kase?'Цены KASE не загрузились':'Не получилось открыть график')+'</h2><div style="font-size:14px;line-height:1.5">'+esc(CO.err||d.text||'')+'</div>'+'<div style="margin-top:10px">'+stkBtn('Повторить','coLoad()')+'</div>'+'</div>'+full+coNoteHtml();
   var ch=CO.prev?CO.last/CO.prev-1:0, h='<div style="display:flex;align-items:baseline;gap:11px;padding:4px 2px 0"><span id="co-p" class="u" style="font-size:31px;line-height:1.15">'+coF(CO.last)+'</span><span id="co-c" style="font-size:16px;font-weight:800;color:'+trdPc(ch)+'">'+trdP(ch)+'</span></div><div id="co-w" style="font-size:12.5px;color:var(--mut);padding:1px 2px 2px">за день · проведите пальцем по графику</div>';
   h+='<div id="co-ch" style="margin:0 -14px">'+coChart()+'</div><div class="sg" style="margin:4px 0 8px;gap:3px">'+Object.keys(CO_N).map(function(r){ return '<button class="'+(CO.r===r?'on':'')+'" aria-pressed="'+(CO.r===r)+'" onclick="CO.r=\''+r+'\';coDraw()">'+r+'</button>'; }).join('')+'</div>'+
@@ -5455,7 +5455,7 @@ function pfPromote(id){ var x=pfFind(id); if(!x||!confirm('Перевести '+
 
 /* ---------- меню «Ещё»: пять кнопок ---------- */
 /* 4.9.12: видно, какая версия реально загружена */
-var LG_VER='4.9.12', VER={sv:null,px:null,at:0,busy:false};
+var LG_VER='4.9.13', VER={sv:null,px:null,at:0,busy:false};
 function verLoad(f){ if(VER.busy||(!f&&Date.now()-VER.at<300000)) return; VER.busy=true; var n=2, done=function(){ if(--n) return; VER.busy=false; VER.at=Date.now(); if(STK.view==='more') stkDraw(); };
   stkAct('all_ver').then(function(j){ VER.sv=j&&j.ver||'old'; done(); }).catch(function(e){ VER.sv=/unknown|bad_action/i.test((e&&e.message)||'')?'old':'err'; done(); });
   fetch('api/kase?sym=0',{cache:'no-store'}).then(function(r){ VER.px=r.status===404?'no':'ok'; done(); }).catch(function(){ VER.px=null; done(); }); }
