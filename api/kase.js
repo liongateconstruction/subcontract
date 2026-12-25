@@ -2,7 +2,7 @@
 // Отдаёт только дневные цены перечисленных бумаг, ключей в файле нет.
 export const config = { runtime: 'edge', regions: ['fra1'] };
 
-const SYM = /^(HSBK|KZAP|KMGZ|KZTK|KZTKp|CCBN|CCBNp|KCEL|KEGC|KZTO|AIRA|KSPI|ASBN|BAST|RAHT|IFDR|KMGD|KASE|BSUL|KZIK|KAZT)$/;
+const SYM = /^(HSBK|KZAP|KMGZ|KZTK|KZTKp|CCBN|CCBNp|KCEL|KEGC|KZTO|AIRA|KSPI|ASBN|BAST|RAHT|IFDR|KMGD|KASE|BSUL|KZIK|KAZT|AMGZp|MMGZp|MMGZ|AKZM|UTMKp|SHUP|RGBR|KZAZ|AMGZ|UTMK)$/;
 const J = (o, st) => new Response(JSON.stringify(o), { status: st || 200, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
 const dm = (d) => String(d.getUTCDate()).padStart(2, '0') + '.' + String(d.getUTCMonth() + 1).padStart(2, '0') + '.' + d.getUTCFullYear();
 
